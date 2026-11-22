@@ -1309,8 +1309,10 @@
       "date": "2026-11-13 12:05"
     }
   ],
-  "pausa_cuentas": {},
+  "pausa_cuentas": {
+    "cuenta_1": 1795477710.1221395
+  },
   "account_style_rot": {
-    "cuenta_1": 17
+    "cuenta_1": 18
   }
 }
