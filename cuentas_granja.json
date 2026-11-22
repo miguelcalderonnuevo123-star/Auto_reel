@@ -17,7 +17,7 @@
     "cuenta_1": {
       "activa": true,
       "auto_diario": false,
-      "auto_story": true,
+      "auto_story": false,
       "owner_chat_id": 7184251791,
       "nombre": "@aventuras56_6",
       "secret_sessionid": "IG_SESSIONID",
@@ -32,7 +32,7 @@
         "#tendencia"
       ],
       "cta": "SÍGUEME PARA MÁS AVENTURAS|TODOS LOS DÍAS",
-      "auto_comment": "dinamico",
+      "auto_comment": "no",
       "estilo_unico": {
         "zoom_w": 1090,
         "zoom_h": 1939,
@@ -77,7 +77,7 @@
     "cuenta_2": {
       "activa": false,
       "auto_diario": false,
-      "auto_story": true,
+      "auto_story": false,
       "owner_chat_id": 7184251791,
       "nombre": "@mi_cuenta_2",
       "secret_sessionid": "IG_SESSIONID_2",
@@ -91,7 +91,7 @@
         "#tendencia"
       ],
       "cta": "SÍGUEME PARA MÁS CONTENIDO|CADA DÍA",
-      "auto_comment": "dinamico",
+      "auto_comment": "no",
       "estilo_unico": {
         "zoom_w": 1100,
         "zoom_h": 1956,
@@ -136,7 +136,7 @@
     "cuenta_3": {
       "activa": false,
       "auto_diario": false,
-      "auto_story": true,
+      "auto_story": false,
       "owner_chat_id": 7184251791,
       "nombre": "@mi_cuenta_3",
       "secret_sessionid": "IG_SESSIONID_3",
@@ -149,7 +149,7 @@
         "#fyp"
       ],
       "cta": "SÍGUEME PARA MÁS VIDEOS",
-      "auto_comment": "dinamico",
+      "auto_comment": "no",
       "estilo_unico": {
         "zoom_w": 1110,
         "zoom_h": 1973,

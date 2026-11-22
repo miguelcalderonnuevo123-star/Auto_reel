@@ -117,6 +117,9 @@ jobs:
           IG_SESSIONID_8: ${{ secrets.IG_SESSIONID_8 }}
           IG_SESSIONID_9: ${{ secrets.IG_SESSIONID_9 }}
           IG_SESSIONID_10: ${{ secrets.IG_SESSIONID_10 }}
+          IG_PROXY: ${{ secrets.IG_PROXY }}
+          IG_PROXY_2: ${{ secrets.IG_PROXY_2 }}
+          IG_PROXY_3: ${{ secrets.IG_PROXY_3 }}
           IG_USERNAME: ${{ secrets.IG_USERNAME }}
           IG_PASSWORD: ${{ secrets.IG_PASSWORD }}
           TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}

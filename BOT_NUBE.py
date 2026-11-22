@@ -1469,7 +1469,8 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
     nombre_cuenta = cfg_cuenta.get("nombre") or f"@{cuenta_id}"
     secret_name = cfg_cuenta.get("secret_sessionid") or "IG_SESSIONID"
     device_cfg = cfg_cuenta.get("device") or IG_DEVICE
-    proxy_url = (cfg_cuenta.get("proxy") or "").strip() or None
+    proxy_env_name = secret_name.replace("IG_SESSIONID", "IG_PROXY")
+    proxy_url = (cfg_cuenta.get("proxy") or os.environ.get(proxy_env_name, "") or "").strip() or None
     chat_id_tg = chat_id_override or cfg_cuenta.get("owner_chat_id") or (historial or {}).get("telegram_chat_id")
 
     sid, user, pwd, settings_json = obtener_credenciales_ig(secret_name, historial=historial, cuenta_id=cuenta_id)
@@ -1479,7 +1480,8 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
         enviar_mensaje_telegram(chat_id_tg, msg_err)
         return False
 
-    cl = Client(delay_range=[1.2, 2.5], proxy=proxy_url)
+    # Modo Blindaje Anti-Baneo: pausas humanas más lentas (3.5s - 7.0s) entre peticiones de API
+    cl = Client(delay_range=[3.5, 7.0], proxy=proxy_url)
     try:
         cl.set_device(dict(device_cfg))
     except Exception:
@@ -1567,8 +1569,12 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
         kwargs["thumbnail"] = Path(cover_path)
         print(f"  [{cuenta_id}] Portada personalizada adjunta: {os.path.basename(cover_path)}")
 
-    # Pre-renderizar en segundo plano el video teaser de 15s de la Historia MIENTRAS el Reel se sube a Instagram
-    auto_story = cfg_cuenta.get("auto_story", True)
+    # Pausa humana natural tras conectar antes de subir el Reel (evita patrón instantáneo de bot)
+    import random as _rnd_ig
+    time.sleep(_rnd_ig.uniform(3.0, 5.5))
+
+    # Pre-renderizar en segundo plano el video teaser de 15s solo si auto_story está explícitamente activado
+    auto_story = bool(cfg_cuenta.get("auto_story", False))
     future_teaser = _IA_BG_POOL.submit(generar_teaser_historia, video_path, 15.0) if auto_story else None
 
     # Reintento inteligente de subida (hasta 3 intentos con espera de 30s si hay fallo temporal)

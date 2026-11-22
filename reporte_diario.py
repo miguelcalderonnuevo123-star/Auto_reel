@@ -11,36 +11,21 @@ import BOT_NUBE as BOT
 
 
 def _salud_cuenta(cid, cfg, historial):
+    """
+    Modo Seguro Anti-Baneo: Verifica el estado de cada cuenta leyendo historial y secrets locales
+    SIN iniciar sesión en masa en todas las cuentas desde la misma IP de datacenter.
+    """
     secret = cfg.get("secret_sessionid") or "IG_SESSIONID"
     sid, _u, _p, _s = BOT.obtener_credenciales_ig(secret, historial=historial, cuenta_id=cid)
     if not sid:
         return False, f"sin sesión (`{secret}` vacío)"
-    try:
-        from instagrapi import Client
-        proxy = (cfg.get("proxy") or "").strip() or None
-        cl = Client(delay_range=[1, 3], proxy=proxy)
-        try:
-            cl.set_device(dict(cfg.get("device") or BOT.IG_DEVICE))
-        except Exception:
-            pass
-        guardada = (historial.get("ig_identities") or {}).get(cid) or {}
-        if guardada.get("sid_prefix") == sid[:16] and guardada.get("settings"):
-            try:
-                cl.set_settings(guardada["settings"])
-            except Exception:
-                pass
-        cl.login_by_sessionid(sid)
-        return True, "sesión OK"
-    except Exception as e:
-        import urllib.parse
-        sid_bk = urllib.parse.unquote(((historial or {}).get("ig_sessions") or {}).get(cid, "").strip())
-        if sid_bk and sid_bk != sid:
-            try:
-                cl.login_by_sessionid(sid_bk)
-                return True, "sesión OK (respaldo historial)"
-            except Exception as e2:
-                return False, f"sesión caída ({str(e2)[:70]})"
-        return False, f"sesión caída ({str(e)[:70]})"
+    pausa_ts = float(((historial or {}).get("pausa_cuentas") or {}).get(cid, 0) or 0)
+    if pausa_ts > time.time():
+        horas_rest = max(1, int((pausa_ts - time.time()) / 3600))
+        return False, f"pausada por alerta previa (~{horas_rest}h restantes)"
+    tiene_proxy = bool((cfg.get("proxy") or "").strip())
+    etq_proxy = "con proxy" if tiene_proxy else "sin proxy"
+    return True, f"lista ({etq_proxy}, chequeo pasivo anti-ban)"
 
 
 def main():
