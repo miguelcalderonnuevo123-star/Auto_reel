@@ -1487,16 +1487,21 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
     except Exception:
         pass
 
+    # Huella de celular permanente por cuenta: nunca se resetea aunque cambie el sessionid
     identities = (historial.get("ig_identities") or {}) if historial is not None else {}
-    if historial is not None and sid:
+    identidad_restaurada = False
+    if historial is not None:
         ig_saved = identities.get(cuenta_id) or (historial.get("ig_identity") if cuenta_id in ("cuenta1", "frutnovelas776") else {}) or {}
-        if isinstance(ig_saved, dict) and ig_saved.get("sid_prefix") == sid[:16] and ig_saved.get("settings"):
+        if isinstance(ig_saved, dict) and ig_saved.get("settings"):
             try:
-                cl.set_settings(ig_saved["settings"])
-                print(f"  [{cuenta_id}] Identidad persistente ({device_cfg.get('model', 'Android')}) restaurada.")
-            except Exception:
-                pass
-    elif settings_json:
+                cl.set_settings(dict(ig_saved["settings"]))
+                identidad_restaurada = True
+                dev_m = (ig_saved["settings"].get("device_settings") or {}).get("model") or device_cfg.get("model", "Android")
+                dev_aid = (ig_saved["settings"].get("uuids") or {}).get("android_device_id", "")
+                print(f"  [{cuenta_id}] 📱 Huella fija de celular restaurada ({dev_m} | {dev_aid}).")
+            except Exception as e_id:
+                print(f"  [{cuenta_id}] Aviso restaurando huella fija: {e_id}")
+    if not identidad_restaurada and settings_json:
         try:
             cl.set_settings(json.loads(settings_json))
         except Exception:

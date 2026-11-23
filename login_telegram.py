@@ -240,19 +240,40 @@ def login_instagrapi(username, password, chat_id, account=""):
 
     print(f"📱 Iniciando login instagrapi (API Móvil) para @{username}...")
     try:
-        cl = Client(delay_range=[1.5, 3.5])
-
-        # Cargar configuración de dispositivo si existe en cuentas_granja.json
+        cfg_granja = {}
         if os.path.exists(GRANJA_PATH):
             try:
                 with open(GRANJA_PATH, "r", encoding="utf-8") as f:
-                    cfg_granja = json.load(f).get("cuentas", {}).get(account, {})
-                    device_cfg = cfg_granja.get("device")
-                    if device_cfg:
-                        print(f"  Configurando dispositivo virtual {device_cfg.get('manufacturer', '')} {device_cfg.get('model', '')}...")
-                        cl.set_device(dict(device_cfg))
+                    cfg_granja = (json.load(f) or {}).get("cuentas", {}).get(account, {}) or {}
+            except Exception as e_dev:
+                print(f"  Aviso leyendo cuentas_granja.json: {e_dev}")
+
+        secret_name = cfg_granja.get("secret_sessionid") or SECRET_MAP.get(account, "IG_SESSIONID")
+        proxy_env_name = secret_name.replace("IG_SESSIONID", "IG_PROXY")
+        proxy_url = (cfg_granja.get("proxy") or os.environ.get(proxy_env_name, "") or "").strip() or None
+
+        cl = Client(delay_range=[3.0, 6.0], proxy=proxy_url)
+
+        device_cfg = cfg_granja.get("device")
+        if device_cfg:
+            try:
+                print(f"  Configurando dispositivo virtual {device_cfg.get('manufacturer', '')} {device_cfg.get('model', '')}...")
+                cl.set_device(dict(device_cfg))
             except Exception as e_dev:
                 print(f"  Aviso al configurar device: {e_dev}")
+
+        # Restaurar la huella fija (uuids/android_device_id) guardada en historial_bot.json
+        if account and os.path.exists(HISTORIAL_PATH):
+            try:
+                with open(HISTORIAL_PATH, "r", encoding="utf-8") as f:
+                    hist_data = json.load(f) or {}
+                ig_saved = (hist_data.get("ig_identities") or {}).get(account) or {}
+                if isinstance(ig_saved, dict) and ig_saved.get("settings"):
+                    cl.set_settings(dict(ig_saved["settings"]))
+                    dev_aid = (ig_saved["settings"].get("uuids") or {}).get("android_device_id", "")
+                    print(f"  📱 Huella fija de celular restaurada para @{account} ({dev_aid}).")
+            except Exception as e_hist:
+                print(f"  Aviso restaurando huella fija en login_telegram: {e_hist}")
 
         # Intentar login
         login_ok = False
@@ -321,6 +342,24 @@ def login_instagrapi(username, password, chat_id, account=""):
         sid = cl.sessionid
         if sid:
             print(f"  ✅ Login móvil exitoso. sessionid obtenido (longitud: {len(sid)})")
+            if account and os.path.exists(HISTORIAL_PATH):
+                try:
+                    with open(HISTORIAL_PATH, "r", encoding="utf-8") as f:
+                        hist_data = json.load(f) or {}
+                    settings_actuales = cl.get_settings()
+                    settings_limpios = {
+                        k: v for k, v in settings_actuales.items()
+                        if k in ("uuids", "device_settings", "user_agent", "country", "country_code", "locale", "timezone_offset")
+                    }
+                    hist_data.setdefault("ig_identities", {})[account] = {
+                        "sid_prefix": sid[:16],
+                        "settings": settings_limpios,
+                    }
+                    with open(HISTORIAL_PATH, "w", encoding="utf-8") as f:
+                        json.dump(hist_data, f, ensure_ascii=False, indent=2)
+                    print(f"  💾 Huella fija de celular guardada en historial_bot.json para @{account}.")
+                except Exception as e_save:
+                    print(f"  Aviso guardando huella fija: {e_save}")
             return sid
         else:
             print("  Aviso: login instagrapi completado pero sessionid está vacío.")
