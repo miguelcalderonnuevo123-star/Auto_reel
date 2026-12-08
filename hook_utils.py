@@ -78,10 +78,15 @@ _EMOJI_RE = re.compile(
 )
 
 
+_GEMINI_HOOK_CACHE = {}
+_GEMINI_COPY_CACHE = {}
+
+
 def generar_hook_con_gemini(raw_desc, api_key=None):
     """
     Usa Google Gemini para transformar la descripción del video en un gancho viral irresistible
     en 2 líneas balanceadas separadas por '|' (máximo 4 palabras por línea).
+    V3.0: Incluye caché SHA256 en memoria para evitar llamadas duplicadas en reintentos.
     """
     key = api_key or os.environ.get("GEMINI_API_KEY", "").strip()
     if not key:
@@ -90,6 +95,10 @@ def generar_hook_con_gemini(raw_desc, api_key=None):
     texto = limpiar_texto_descripcion(raw_desc)
     if not texto or len(texto) < 4:
         return None
+
+    _hk_cache_key = hashlib.sha256(texto.encode("utf-8")).hexdigest()[:24]
+    if _hk_cache_key in _GEMINI_HOOK_CACHE:
+        return _GEMINI_HOOK_CACHE[_hk_cache_key]
 
     prompt = (
         "Eres un editor viral de Instagram Reels y TikTok experto en Frutinovelas, fábulas 3D y minidramas animados.\n"
@@ -117,7 +126,7 @@ def generar_hook_con_gemini(raw_desc, api_key=None):
     }
 
     # Modelos compatibles con la API de Google AI Studio en orden de velocidad y cuota
-    modelos = ["gemini-3.5-flash-lite", "gemini-flash-latest"]
+    modelos = ["gemini-2.5-flash-lite", "gemini-flash-latest"]
 
     for mod in modelos:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent?key={key}"
@@ -154,7 +163,9 @@ def generar_hook_con_gemini(raw_desc, api_key=None):
                             p2_words.pop()
                         if p2_words:
                             p2 = " ".join(p2_words)
-                        return f"{p1}|{p2}"
+                        res_hk = f"{p1}|{p2}"
+                        _GEMINI_HOOK_CACHE[_hk_cache_key] = res_hk
+                        return res_hk
         except Exception as e:
             # Si el modelo actual da error, probar con el siguiente
             continue
@@ -375,7 +386,7 @@ def generar_comentario_con_gemini(raw_desc, hook="", parte_num=1, tiene_partes=F
         "Content-Type": "application/json"
     }
 
-    modelos = ["gemini-3.5-flash-lite", "gemini-flash-latest"]
+    modelos = ["gemini-2.5-flash-lite", "gemini-flash-latest"]
 
     for mod in modelos:
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent?key={key}"
@@ -426,18 +437,22 @@ def generar_copy_reel_con_gemini(raw_desc, hook="", cuenta_id="", hashtags_base=
     if not hashtags_limpios:
         hashtags_limpios = [h for h in hashtags_encontrados if len(h) <= 12 and not any(k in h.lower() for k in ["animacion", "3d", "historia"])]
 
-    # Combinar hashtags: 3 fijos de la cuenta + hasta 2 temáticos dinámicos
+    # Combinar hashtags con rotación natural (hasta 3 de la cuenta + temáticos dinámicos)
+    import random
+    base_sample = random.sample(hashtags_base, min(3, len(hashtags_base))) if hashtags_base else []
     tags_finales = []
-    for h in hashtags_base[:3] + temas_extra[:2] + hashtags_limpios[:2]:
+    for h in base_sample + temas_extra[:2] + hashtags_limpios[:2]:
         if h.lower() not in [x.lower() for x in tags_finales]:
             tags_finales.append(h)
         if len(tags_finales) >= 5:
             break
+    random.shuffle(tags_finales)
     tags_str = " ".join(tags_finales)
 
-    # 2. Generar cuerpo con Gemini IA si hay clave
-    cuerpo_copy = None
-    if key and (hook_limpio or texto):
+    # 2. Generar cuerpo con Gemini IA si hay clave (V3.0: con caché SHA256)
+    _cp_cache_key = hashlib.sha256(f"{cuenta_id}|{hook_limpio}|{texto}".encode("utf-8")).hexdigest()[:24]
+    cuerpo_copy = _GEMINI_COPY_CACHE.get(_cp_cache_key) if key else None
+    if key and not cuerpo_copy and (hook_limpio or texto):
         es_biblia = any(k in (cuenta_id or "").lower() for k in ["biblia", "cristian", "dios", "fe", "reflexion"])
         contexto = f"Título: {hook_limpio}\nTrama: {texto}"
 
@@ -471,7 +486,7 @@ def generar_copy_reel_con_gemini(raw_desc, hook="", cuenta_id="", hashtags_base=
             "generationConfig": {"temperature": 0.4, "maxOutputTokens": 600}
         }
         headers = {"Content-Type": "application/json"}
-        modelos = ["gemini-3.5-flash-lite", "gemini-flash-latest"]
+        modelos = ["gemini-2.5-flash-lite", "gemini-flash-latest"]
         for mod in modelos:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent?key={key}"
             try:
@@ -484,6 +499,7 @@ def generar_copy_reel_con_gemini(raw_desc, hook="", cuenta_id="", hashtags_base=
                     cand = cand.replace('"', '').replace("`", "").strip()
                     if len(cand) >= 20:
                         cuerpo_copy = cand
+                        _GEMINI_COPY_CACHE[_cp_cache_key] = cand
                         break
             except Exception:
                 continue
@@ -505,7 +521,81 @@ def generar_copy_reel_con_gemini(raw_desc, hook="", cuenta_id="", hashtags_base=
         if es_biblia:
             cuerpo_copy = f"✨ Reflexión: {titulo}.\n\n¿Qué enseñanza deja esta palabra en tu corazón hoy? Déjanos tu Amén en los comentarios 🙏👇"
         else:
-            cuerpo_copy = f"🎬 {titulo}.\n\nLas cosas no siempre son lo que parecen... ¿Qué habrías hecho tú en esta situación? Te leo abajo 👇👀"
+            desc_limpia = (texto or "").strip()
+            if desc_limpia and desc_limpia.lower() != titulo.lower():
+                cuerpo_copy = desc_limpia
+            else:
+                cuerpo_copy = titulo
 
     return f"{cuerpo_copy}\n\n{tags_str}".strip()
+
+
+_GEMINI_CONTENT_CACHE = {}
+
+
+def generar_contenido_estructurado_gemini(
+    raw_desc,
+    cuenta_id="",
+    hashtags_base=None,
+    api_key=None,
+    timeout=6,
+    max_retries=2,
+):
+    """
+    V2: Genera Hook + Copy validados y estructurados con caché por hash de entrada
+    para evitar solicitudes repetitivas a Gemini en reintentos.
+    """
+    import time as _time
+
+    t0 = _time.time()
+    cache_key = hashlib.sha256(
+        f"{cuenta_id}|{(raw_desc or '').strip()}|{' '.join(hashtags_base or [])}".encode("utf-8")
+    ).hexdigest()[:24]
+    if cache_key in _GEMINI_CONTENT_CACHE:
+        cached = dict(_GEMINI_CONTENT_CACHE[cache_key])
+        cached["cached"] = True
+        cached["duration_ms"] = 0
+        return cached
+
+    key = (api_key if api_key is not None else os.environ.get("GEMINI_API_KEY", "")).strip()
+    hook_res = None
+    copy_res = None
+    last_err = None
+    provider = "fallback"
+
+    if key:
+        for _att in range(max(1, int(max_retries))):
+            try:
+                hook_res = generar_hook_con_gemini(raw_desc, api_key=key)
+                if hook_res:
+                    provider = "gemini"
+                    break
+            except Exception as e:
+                last_err = str(e)
+
+    if not hook_res:
+        hook_res, _ = generar_hook_inteligente(raw_desc, api_key="")
+
+    try:
+        copy_res = generar_copy_reel_con_gemini(
+            raw_desc, hook=hook_res, cuenta_id=cuenta_id, hashtags_base=hashtags_base, api_key=key
+        )
+    except Exception as e:
+        last_err = str(e)
+        copy_res = generar_copy_reel_con_gemini(
+            raw_desc, hook=hook_res, cuenta_id=cuenta_id, hashtags_base=hashtags_base, api_key=""
+        )
+
+    result = {
+        "hook": hook_res,
+        "copy": copy_res,
+        "provider": provider,
+        "cached": False,
+        "duration_ms": int((_time.time() - t0) * 1000),
+        "error": last_err,
+        "cache_key": cache_key,
+    }
+    _GEMINI_CONTENT_CACHE[cache_key] = dict(result)
+    return result
+
 
