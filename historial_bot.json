@@ -2,6 +2,7 @@
   "account_url": "https://www.tiktok.com/@helloword.visuals",
   "channel_id": "MS4wLjABAAAACLle2hko75dXsCGmRLFp0i-pA-FOH-Ds8uJ7Nr7ETr6Mt22MsXZYMKxKmRjH3R7K",
   "processed_ids": [
+    "7711547763552423200",
     "7691605364298534166",
     "7704023057555377422",
     "7691250554537807126",
@@ -134,9 +135,21 @@
     "se creía santa descubrieron su secreto": 1,
     "el albañil pagó caro": 1,
     "secreto descubierto el karma llegó": 1,
-    "el albañil paga caro": 1
+    "el albañil paga caro": 1,
+    "me cambiaste por otro": 1
   },
   "history": [
+    {
+      "id": "7711547763552423200",
+      "date": "2026-12-08 11:51:16",
+      "title": "Me Cambiaste por otro... Ahora Tiembla Ante el Campeon #paratiii #frutinovelas #fruitstory #superacion #fyp",
+      "hook": "ME CAMBIASTE|POR OTRO",
+      "caption_ig": "Me Cambiaste por otro... Ahora Tiembla Ante el Campeon\n\n#tendencia #superacion #parati #reels",
+      "accounts": [
+        "cuenta_1"
+      ],
+      "ig_link": "• @novel_asanimadas: SOLO_ENTREGA_TELEGRAM"
+    },
     {
       "id": "7691605364298534166",
       "date": "2026-11-22 05:15:13",
@@ -1313,6 +1326,17 @@
     "cuenta_1": 1795477710.1221395
   },
   "account_style_rot": {
-    "cuenta_1": 18
+    "cuenta_1": 19
+  },
+  "latest_delivery": {
+    "status": "ready",
+    "id": "7711547763552423200",
+    "video_url": "https://vt.tiktok.com/ZSsokW6TJ/",
+    "file_path": "",
+    "hook": "ME CAMBIASTE|POR OTRO",
+    "caption": "Me Cambiaste por otro... Ahora Tiembla Ante el Campeon\n\n#tendencia #superacion #parati #reels",
+    "account": "cuenta_1",
+    "ts": 1796748676,
+    "date": "2026-12-08 11:51:16"
   }
 }
