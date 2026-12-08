@@ -2,6 +2,7 @@
   "account_url": "https://www.tiktok.com/@helloword.visuals",
   "channel_id": "MS4wLjABAAAACLle2hko75dXsCGmRLFp0i-pA-FOH-Ds8uJ7Nr7ETr6Mt22MsXZYMKxKmRjH3R7K",
   "processed_ids": [
+    "7706907361415318815",
     "7711547763552423200",
     "7691605364298534166",
     "7704023057555377422",
@@ -136,9 +137,21 @@
     "el albañil pagó caro": 1,
     "secreto descubierto el karma llegó": 1,
     "el albañil paga caro": 1,
-    "me cambiaste por otro": 1
+    "me cambiaste por otro": 1,
+    "su padre derribó la puerta pensando lo peor": 1
   },
   "history": [
+    {
+      "id": "7706907361415318815",
+      "date": "2026-12-08 12:04:38",
+      "title": "Su padre derribó la puerta pensando lo peor. Adentro solo encontró libros y una clase de verdad… pero después vio que el “0” de su hija se había convertido en “1”.😳😨#foryou #aistory #ai #edit",
+      "hook": "SU PADRE DERRIBÓ|LA PUERTA PENSANDO LO PEOR",
+      "caption_ig": "Su padre derribó la puerta pensando lo peor. Adentro solo encontró libros y una clase de verdad… pero después vio que el “0” de su hija se había convertido en “1”\n\n#reels #parati #foryou #aistory #tendencia",
+      "accounts": [
+        "cuenta_1"
+      ],
+      "ig_link": "• @novel_asanimadas: SOLO_ENTREGA_TELEGRAM"
+    },
     {
       "id": "7711547763552423200",
       "date": "2026-12-08 11:51:16",
@@ -1326,17 +1339,17 @@
     "cuenta_1": 1795477710.1221395
   },
   "account_style_rot": {
-    "cuenta_1": 19
+    "cuenta_1": 20
   },
   "latest_delivery": {
     "status": "ready",
-    "id": "7711547763552423200",
-    "video_url": "https://vt.tiktok.com/ZSsokW6TJ/",
+    "id": "7706907361415318815",
+    "video_url": "https://vt.tiktok.com/ZSsoSPuB5/",
     "file_path": "",
-    "hook": "ME CAMBIASTE|POR OTRO",
-    "caption": "Me Cambiaste por otro... Ahora Tiembla Ante el Campeon\n\n#tendencia #superacion #parati #reels",
+    "hook": "SU PADRE DERRIBÓ|LA PUERTA PENSANDO LO PEOR",
+    "caption": "Su padre derribó la puerta pensando lo peor. Adentro solo encontró libros y una clase de verdad… pero después vio que el “0” de su hija se había convertido en “1”\n\n#reels #parati #foryou #aistory #tendencia",
     "account": "cuenta_1",
-    "ts": 1796748676,
-    "date": "2026-12-08 11:51:16"
+    "ts": 1796749477,
+    "date": "2026-12-08 12:04:37"
   }
 }
