@@ -1,25 +1,12 @@
 {
-  "auto_diario": {
-    "activo": false,
-    "dias_semana": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6
-    ],
-    "hora_peru_inicio": 9,
-    "hora_peru_fin": 22
-  },
+  "auto_diario": false,
   "cuentas": {
     "cuenta_1": {
       "activa": true,
       "auto_diario": false,
       "auto_story": false,
       "owner_chat_id": 7184251791,
-      "nombre": "@aventuras56_6",
+      "nombre": "@novel_asanimadas",
       "secret_sessionid": "IG_SESSIONID",
       "tiktok_source_url": "",
       "tiktok_channel_id": "",
@@ -72,7 +59,15 @@
         "model": "Galaxy A52",
         "cpu": "universal"
       },
-      "proxy": ""
+      "proxy": "",
+      "solo_entrega_telegram": true,
+      "hashtags_base": [
+        "#novelasanimadas",
+        "#frutinovelas",
+        "#historiasanimadas",
+        "#viral",
+        "#reels"
+      ]
     },
     "cuenta_2": {
       "activa": false,
@@ -131,7 +126,8 @@
         "model": "Redmi Note 11",
         "cpu": "qcom"
       },
-      "proxy": ""
+      "proxy": "",
+      "solo_entrega_telegram": true
     },
     "cuenta_3": {
       "activa": false,
@@ -189,7 +185,9 @@
         "model": "Redmi Note 13 Pro",
         "cpu": "qcom"
       },
-      "proxy": ""
+      "proxy": "",
+      "solo_entrega_telegram": true
     }
-  }
+  },
+  "solo_entrega_telegram": true
 }
