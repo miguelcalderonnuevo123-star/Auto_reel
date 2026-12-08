@@ -10,19 +10,28 @@ Incluye:
 
 import json
 import os
+import random
 import re
 import subprocess
 import sys
 import tempfile
 import time
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+# Alinear reloj del sistema en Linux (GitHub Actions) con IP Verizon Washington DC (UTC-5)
+os.environ.setdefault("TZ", "America/New_York")
+if hasattr(time, "tzset"):
+    try:
+        time.tzset()
+    except Exception:
+        pass
 
 import AUTO_REEL
 
@@ -123,6 +132,11 @@ def guardar_historial(data):
         if isinstance(data.get("series_counts"), dict) and len(data["series_counts"]) > 300:
             items_sc = list(data["series_counts"].items())[-300:]
             data["series_counts"] = dict(items_sc)
+        if isinstance(data.get("auto_diario_estado"), dict):
+            hoy_iso = datetime.now().date().isoformat()
+            for _cid_est, _est in list(data["auto_diario_estado"].items()):
+                if isinstance(_est, dict) and _est.get("fecha") and _est.get("fecha") < (datetime.now() - timedelta(days=7)).date().isoformat():
+                    data["auto_diario_estado"].pop(_cid_est, None)
     with open(HISTORIAL_PATH, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
 
@@ -223,10 +237,26 @@ def borrar_mensaje_telegram(chat_id, message_id):
         pass
 
 
-def enviar_video_telegram(chat_id, video_path, caption="", botones=None):
+def enviar_foto_telegram(chat_id, photo_path, caption=""):
+    """Envía una imagen (ej. portada del Reel) a Telegram."""
+    tok = obtener_token_telegram()
+    if not tok or not chat_id or not photo_path or not os.path.exists(photo_path):
+        return False
+    url = f"https://api.telegram.org/bot{tok}/sendPhoto"
+    data = {"chat_id": chat_id, "caption": caption[:1024], "parse_mode": "HTML"}
+    try:
+        with open(photo_path, "rb") as f:
+            r = requests.post(url, data=data, files={"photo": f}, timeout=60)
+        return r.status_code == 200
+    except Exception:
+        return False
+
+
+def enviar_video_telegram(chat_id, video_path, caption="", botones=None, meta=None):
     """
     Envía un video renderizado en HD a Telegram con soporte de streaming y botones de acción.
     Si el video excede el límite estricto de Telegram (50 MB), lo comprime de forma ultrarrápida.
+    Además, notifica al Cloudflare Worker con el file_path para que la colaboradora pueda descargarlo desde la Web.
     """
     tok = obtener_token_telegram()
     if not tok or not chat_id or not os.path.exists(video_path):
@@ -236,20 +266,22 @@ def enviar_video_telegram(chat_id, video_path, caption="", botones=None):
     video_final = video_path
     video_comprimido_temp = None
 
-    if tam_mb > 45.0:
-        print(f"  ⚠️ Video de {tam_mb:.1f} MB supera el límite seguro de Telegram (45 MB). Comprimiendo...")
+    if tam_mb > 49.0:
+        print(f"  ⚠️ Video de {tam_mb:.1f} MB supera el límite de Telegram (49 MB). Optimizando con calidad alta...")
         video_comprimido_temp = video_path + ".tg_opt.mp4"
         dur_v = AUTO_REEL.get_duration(video_path) or 60.0
-        target_bitrate = max(500, min(2200, int((36 * 8 * 1024) / max(dur_v, 10)) - 96))
+        # Bitrate seguro para quedar en ~45 MB sin pixelar
+        target_bitrate = max(1800, min(3200, int((44 * 8 * 1024) / max(dur_v, 10)) - 96))
         cmd_c = [
             AUTO_REEL.FFMPEG, "-y", "-i", video_path,
-            "-c:v", "libx264", "-preset", "ultrafast", "-b:v", f"{target_bitrate}k", "-maxrate", f"{target_bitrate + 200}k", "-bufsize", "4000k",
-            "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", video_comprimido_temp
+            "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high",
+            "-crf", "22", "-maxrate", f"{target_bitrate}k", "-bufsize", f"{target_bitrate * 2}k",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", video_comprimido_temp
         ]
-        AUTO_REEL.run(cmd_c, timeout=90)
+        AUTO_REEL.run(cmd_c, timeout=120)
         if os.path.exists(video_comprimido_temp) and os.path.getsize(video_comprimido_temp) > 0:
             video_final = video_comprimido_temp
-            print(f"  ✅ Optimizado para Telegram: {os.path.getsize(video_final)/(1024*1024):.1f} MB (bitrate: {target_bitrate}k)")
+            print(f"  ✅ Optimizado para Telegram (Calidad Alta): {os.path.getsize(video_final)/(1024*1024):.1f} MB (maxrate: {target_bitrate}k)")
 
     url = f"https://api.telegram.org/bot{tok}/sendVideo"
     data = {
@@ -265,12 +297,37 @@ def enviar_video_telegram(chat_id, video_path, caption="", botones=None):
             r = requests.post(url, data=data, files={"video": f}, timeout=180)
         if r.status_code == 200:
             print("  ✅ Video entregado con éxito a Telegram.")
+            res_json = r.json()
+            vid_meta = (res_json.get("result") or {}).get("video") or (res_json.get("result") or {}).get("document") or {}
+            f_id = vid_meta.get("file_id")
+            f_path = ""
+            if f_id:
+                try:
+                    r_fp = requests.get(f"https://api.telegram.org/bot{tok}/getFile?file_id={f_id}", timeout=15)
+                    if r_fp.status_code == 200:
+                        f_path = (r_fp.json().get("result") or {}).get("file_path", "")
+                        if f_path:
+                            worker_url = "https://wild-snowflake-a34c.maykellazaro60.workers.dev/api/video-ready"
+                            _int_tok = os.environ.get("INTERNAL_API_TOKEN", "").strip()
+                            _w_hdrs = {"X-Internal-Token": _int_tok} if _int_tok else {}
+                            requests.post(worker_url, headers=_w_hdrs, json={
+                                "file_id": f_id,
+                                "file_path": f_path,
+                                "hook": (meta or {}).get("hook", ""),
+                                "caption": (meta or {}).get("caption", caption),
+                                "video_url": (meta or {}).get("video_url", ""),
+                                "account": (meta or {}).get("account", "novelas_frutosass")
+                            }, timeout=15)
+                            print(f"  🌐 Notificado a la Web para descarga directa del colaborador (file_path: {f_path}).")
+                except Exception as e_w:
+                    print(f"  Aviso enviando señal a Cloudflare Worker: {e_w}")
+
             if video_comprimido_temp and os.path.exists(video_comprimido_temp):
                 try:
                     os.remove(video_comprimido_temp)
                 except Exception:
                     pass
-            return True
+            return f_path if f_path else True
         else:
             print(f"  Aviso Telegram sendVideo (HTTP {r.status_code}): {r.text}")
             # Respaldo garantizado por texto si el video no cupo en Telegram
@@ -354,10 +411,11 @@ def revisar_bandeja_telegram(historial):
         if txt.startswith("/start") and chat_id and not respondio_start:
             enviar_mensaje_telegram(
                 chat_id,
-                "☁️ ¡Bot en la Nube conectado a tus 2 cuentas!\n\n"
-                "Solo pégame cualquier link de TikTok aquí y te saldrán los 2 botones:\n"
+                "☁️ ¡Bot en la Nube conectado a tus cuentas!\n\n"
+                "Solo pégame cualquier link de TikTok aquí y te saldrán los botones:\n"
                 "🍓 @frutnovelas776\n"
-                "🍍 @novelas_frutosass\n\n"
+                "🍍 @novelas_frutuossass\n"
+                "🍇 @novel_asanimadas\n\n"
                 "¡Tocas el botón de la cuenta donde lo quieras subir y listo!"
             )
             respondio_start = True
@@ -389,6 +447,8 @@ def revisar_bandeja_telegram(historial):
         botones = [
             [{"text": "🍓 Subir a @frutnovelas776", "callback_data": "subir:frutnovelas776"}],
             [{"text": "🍍 Subir a @novelas_frutosass", "callback_data": "subir:novelas_frutosass"}],
+            [{"text": "🍍 Subir a @novelas_frutuossass", "callback_data": "subir:novelas_frutuossass"}],
+            [{"text": "🍇 Subir a @novel_asanimadas", "callback_data": "subir:novel_asanimadas"}],
         ]
         hook_info = f"\n📌 Hook: {ult_hook}" if ult_hook else "\n📌 Hook: Automático de la descripción"
         enviar_mensaje_telegram(
@@ -731,36 +791,74 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
             fs -= 2
 
         # Ubicación estratégica: Tercio superior de la zona 1:1 de Instagram (zona 1:1 va de y=420 a 1500)
-        # y_start = 510 garantiza que el título sea 100% visible en el feed y cuadrícula,
-        # pero deja el centro (y=670 a 1450) completamente libre para las caras y expresiones de los personajes.
         line_h = int(fs * 1.3)
         total_h = len(lineas) * line_h
         y_start = 500
 
-        pad_x, pad_y = 55, 25
-        box_x1 = max(30, (w - max_tw) // 2 - pad_x)
-        box_x2 = min(w - 30, (w + max_tw) // 2 + pad_x)
-        box_y1 = y_start - pad_y
-        box_y2 = y_start + total_h + pad_y - 10
+        # Identidad visual de portada por cuenta
+        if cuenta_id == "frutnovelas776":
+            # 1. @frutnovelas776: Tarjeta redonda dorada brillante
+            pad_x, pad_y = 55, 25
+            box_x1 = max(30, (w - max_tw) // 2 - pad_x)
+            box_x2 = min(w - 30, (w + max_tw) // 2 + pad_x)
+            box_y1 = y_start - pad_y
+            box_y2 = y_start + total_h + pad_y - 10
+            draw.rounded_rectangle([box_x1, box_y1, box_x2, box_y2], radius=24, fill=(15, 15, 20, 225), outline=(255, 215, 0, 255), width=5)
+            for i, ln in enumerate(lineas):
+                bb = draw.textbbox((0, 0), ln, font=font)
+                tw = bb[2] - bb[0]
+                tx = (w - tw) // 2
+                ty = y_start + i * line_h
+                color_txt = (255, 255, 255, 255) if i == 0 else (255, 225, 30, 255)
+                draw.text((tx, ty), ln, font=font, fill=color_txt, stroke_width=6, stroke_fill=(0, 0, 0, 255))
 
-        draw.rounded_rectangle(
-            [box_x1, box_y1, box_x2, box_y2],
-            radius=22,
-            fill=cfg_estilo["fill"],
-            outline=cfg_estilo["outline"],
-            width=5,
-        )
+        elif cuenta_id in ("novelas_frutosass", "novelas_frutuossass"):
+            # 2. @novelas_frutuossass: Resaltado Cyan Dinámico (cero espacios vacíos a los lados)
+            for i, ln in enumerate(lineas):
+                bb = draw.textbbox((0, 0), ln, font=font)
+                tw = bb[2] - bb[0]
+                bx1 = (w - tw) // 2 - 25
+                bx2 = (w + tw) // 2 + 25
+                ly1 = y_start + i * (line_h + 12)
+                ly2 = ly1 + line_h + 6
+                fill_c = (10, 20, 32, 235) if i == 0 else (0, 220, 245, 255)
+                out_c = (0, 240, 255, 255) if i == 0 else (0, 180, 220, 255)
+                txt_c = (255, 255, 255, 255) if i == 0 else (5, 15, 25, 255)
+                draw.rounded_rectangle([bx1, ly1, bx2, ly2], radius=14, fill=fill_c, outline=out_c, width=3)
+                draw.text(((w - tw) // 2, ly1 + 6), ln, font=font, fill=txt_c)
 
-        for i, ln in enumerate(lineas):
-            bb = draw.textbbox((0, 0), ln, font=font)
-            tw = bb[2] - bb[0]
-            tx = (w - tw) // 2
-            ty = y_start + i * line_h
-            color_txt = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
-            draw.text((tx, ty), ln, font=font, fill=color_txt, stroke_width=7, stroke_fill=(0, 0, 0, 255))
+        elif cuenta_id == "novel_asanimadas":
+            # 3. @novel_asanimadas: Barra superior completa tipo titular de cine/streaming con badge rojo
+            bar_cov_h = 320
+            draw.rectangle([0, 0, w, bar_cov_h], fill=(12, 14, 18, 255))
+            draw.line([0, bar_cov_h, w, bar_cov_h], fill=(255, 0, 90, 255), width=6)
+            draw.rounded_rectangle([50, 35, 320, 85], radius=10, fill=(235, 25, 55, 255))
+            f_bdg = ImageFont.truetype(os.path.join(ASSETS_DIR, "segoeuib.ttf"), 30)
+            draw.text((70, 44), 'SERIE ANIMADA', font=f_bdg, fill=(255, 255, 255, 255))
+            fs_c = 64 if max_tw <= 900 else 52
+            f_cine = ImageFont.truetype(os.path.join(ASSETS_DIR, "impact.ttf"), fs_c)
+            for i, ln in enumerate(lineas):
+                color_txt = (255, 255, 255, 255) if i == 0 else (255, 225, 30, 255)
+                draw.text((50, 115 + i * (fs_c + 18)), ln, font=f_cine, fill=color_txt)
+
+        else:
+            # Fallback rotativo estándar
+            pad_x, pad_y = 55, 25
+            box_x1 = max(30, (w - max_tw) // 2 - pad_x)
+            box_x2 = min(w - 30, (w + max_tw) // 2 + pad_x)
+            box_y1 = y_start - pad_y
+            box_y2 = y_start + total_h + pad_y - 10
+            draw.rounded_rectangle([box_x1, box_y1, box_x2, box_y2], radius=22, fill=cfg_estilo["fill"], outline=cfg_estilo["outline"], width=5)
+            for i, ln in enumerate(lineas):
+                bb = draw.textbbox((0, 0), ln, font=font)
+                tw = bb[2] - bb[0]
+                tx = (w - tw) // 2
+                ty = y_start + i * line_h
+                color_txt = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
+                draw.text((tx, ty), ln, font=font, fill=color_txt, stroke_width=7, stroke_fill=(0, 0, 0, 255))
 
         final_img = Image.alpha_composite(img, overlay).convert("RGB")
-        final_img.save(cover_jpg, "JPEG", quality=94)
+        final_img.save(cover_jpg, "JPEG", quality=random.randint(91, 96), optimize=True)
         print(f"  Portada estilo {cfg_estilo['name']} generada (t={t_captura:.2f}s): {os.path.basename(cover_jpg)}")
         return cover_jpg
     except Exception as e:
@@ -1458,6 +1556,104 @@ def pausar_cuenta(historial, cuenta_id, horas=24):
         pass
 
 
+def verificar_escudos_antiban(cid, cfg_c, historial, granja, chat_id_tg=None):
+    """
+    Evalúa los 4 escudos anti-ban ANTES de descargar o renderizar:
+    1) Cuenta pausada 24h (pausa_cuentas)
+    2) Cooldown por cuenta (min_gap_min, default 90 min)
+    3) Cooldown global de IP compartida (12 min entre cuentas distintas)
+    4) Límite diario por cuenta (max_posts_dia, default 3/día)
+    Devuelve (True, "") si puede subir, o (False, mensaje_telegram) si debe frenar.
+    """
+    nombre_c = cfg_c.get("nombre", "@" + cid)
+    ahora = time.time()
+
+    # 1) Pausa de seguridad 24h tras rechazo/sesión caída
+    try:
+        pausa_ts = float(((historial or {}).get("pausa_cuentas") or {}).get(cid, 0) or 0)
+        if pausa_ts > ahora:
+            horas_rest = max(1, int((pausa_ts - ahora + 3599) // 3600))
+            return False, (
+                f"⏸️ <b>Escudo Anti-Ban: {nombre_c} está en pausa de seguridad</b> (~{horas_rest}h restantes).\n\n"
+                f"Evito volver a golpear Instagram con una sesión fallida.\n"
+                f"👉 Renueva la sesión con <code>RENOVAR_SESION_PROXY.bat</code> (o <code>/sesion {cid} ...</code>) para reactivarla al instante."
+            )
+    except Exception:
+        pass
+
+    # 2) Cooldown estricto por cuenta (90 min por defecto)
+    last_uploads = (historial or {}).get("last_upload_by_account") or {}
+    min_gap_min = int(cfg_c.get("min_gap_min") or 90)
+    last_ts = last_uploads.get(cid)
+    if last_ts and min_gap_min > 0:
+        try:
+            elapsed = ahora - float(last_ts)
+            if 0 <= elapsed < min_gap_min * 60:
+                mins_pasados = max(1, int(elapsed // 60))
+                mins_restantes = max(1, int((min_gap_min * 60 - elapsed + 59) // 60))
+                return False, (
+                    f"⏳ <b>Escudo Anti-Ban activado en {nombre_c}</b>\n\n"
+                    f"Esta cuenta subió un Reel hace <b>{mins_pasados} min</b>.\n"
+                    f"Espera <b>{mins_restantes} min más</b> (mínimo {min_gap_min} min entre Reels) "
+                    f"o súbelo a otra de tus cuentas para evitar alertas de ráfaga."
+                )
+        except Exception:
+            pass
+
+    # 3) Cooldown global de IP compartida (mínimo 12 min entre cuentas distintas)
+    last_global_ts = (historial or {}).get("last_global_upload_ts")
+    last_global_cid = (historial or {}).get("last_global_upload_cid")
+    if last_global_ts and last_global_cid and last_global_cid != cid:
+        try:
+            gap_global = ahora - float(last_global_ts)
+            if 0 <= gap_global < 720:
+                mins_g_pasados = max(1, int(gap_global // 60))
+                mins_g_rest = max(1, int((720 - gap_global + 59) // 60))
+                nom_otra = (granja.get(last_global_cid) or {}).get("nombre", "@" + last_global_cid)
+                return False, (
+                    f"🛡️ <b>Protección de IP Compartida activada</b>\n\n"
+                    f"Acabas de subir a <b>{nom_otra}</b> hace solo <b>{mins_g_pasados} min</b>.\n"
+                    f"Para proteger tu IP residencial de Instagram, espera <b>{mins_g_rest} min más</b> antes de publicar en {nombre_c}.\n\n"
+                    f"<i>(Publicar en varias cuentas al mismo tiempo desde una sola IP alerta a los filtros de granjas de Meta).</i>"
+                )
+        except Exception:
+            pass
+
+    # 4) Límite diario estricto por cuenta (máximo absoluto 3 Reels/día; solo el Admin 8804356608 en modo manual puede subir más)
+    es_admin_manual = (
+        str(chat_id_tg or os.environ.get("CHAT_ID", "")).strip() == "8804356608"
+        and "--auto-diario" not in sys.argv
+    )
+    max_dia = min(3, int(cfg_c.get("max_posts_dia") or 3))
+    from datetime import timezone as _tz_cd, timedelta as _td_cd
+    ahora_ny = datetime.now(_tz_cd.utc) + _td_cd(hours=-5)
+    hoy_local = ahora_ny.date()
+    posts_hoy_cuenta = 0
+    for h in ((historial or {}).get("history") or []):
+        if cid not in (h.get("accounts") or []) or not h.get("ig_link"):
+            continue
+        if "SOLO_ENTREGA_TELEGRAM" in str(h.get("ig_link") or ""):
+            continue
+        try:
+            dt_h = datetime.strptime(str(h.get("date", "")), "%Y-%m-%d %H:%M:%S")
+            # Si una entrada antigua fue guardada en UTC (mayor a la hora actual NY + 2h), convertir a UTC-5
+            if dt_h > ahora_ny.replace(tzinfo=None) + _td_cd(hours=2):
+                dt_h = dt_h + _td_cd(hours=-5)
+            if dt_h.date() == hoy_local:
+                posts_hoy_cuenta += 1
+        except Exception:
+            if str(h.get("date", "")).startswith(hoy_local.isoformat()):
+                posts_hoy_cuenta += 1
+    if posts_hoy_cuenta >= max_dia and not es_admin_manual:
+        return False, (
+            f"🛡️ <b>Escudo Anti-Ban en {nombre_c}</b>\n\n"
+            f"Esta cuenta ya alcanzó el límite seguro de <b>{max_dia} Reels hoy</b> ({posts_hoy_cuenta}/{max_dia}).\n"
+            f"Prueba mañana o súbelo a otra de tus cuentas."
+        )
+
+    return True, ""
+
+
 def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, cuenta_id="cuenta1", cfg_cuenta=None, chat_id_override=None, parte_num=1, tiene_partes=False, hook="", raw_desc=""):
     """
     Sube el Reel a la cuenta indicada de la granja reutilizando de forma aislada
@@ -1470,7 +1666,7 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
     secret_name = cfg_cuenta.get("secret_sessionid") or "IG_SESSIONID"
     device_cfg = cfg_cuenta.get("device") or IG_DEVICE
     proxy_env_name = secret_name.replace("IG_SESSIONID", "IG_PROXY")
-    proxy_url = (cfg_cuenta.get("proxy") or os.environ.get(proxy_env_name, "") or "").strip() or None
+    proxy_url = (cfg_cuenta.get("proxy") or os.environ.get(proxy_env_name, "") or os.environ.get("IG_PROXY", "") or "").strip() or None
     chat_id_tg = chat_id_override or cfg_cuenta.get("owner_chat_id") or (historial or {}).get("telegram_chat_id")
 
     sid, user, pwd, settings_json = obtener_credenciales_ig(secret_name, historial=historial, cuenta_id=cuenta_id)
@@ -1480,8 +1676,120 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
         enviar_mensaje_telegram(chat_id_tg, msg_err)
         return False
 
+    # Regla estricta Anti-Ban: NUNCA tocar Instagram sin proxy residencial configurado
+    if not proxy_url:
+        msg_no_proxy = (
+            f"🚨 <b>BLOQUEO ANTI-BAN en {nombre_cuenta}</b>\n\n"
+            f"No hay proxy residencial configurado para esta cuenta. "
+            f"Subida abortada para evitar conectar desde la IP de datacenter de GitHub."
+        )
+        print(f"  [{cuenta_id}] {msg_no_proxy}")
+        enviar_mensaje_telegram(chat_id_tg, msg_no_proxy)
+        return False
+
+    try:
+        r_px = requests.get("https://ipinfo.io/ip", proxies={"http": proxy_url, "https": proxy_url}, timeout=6)
+        if r_px.status_code != 200:
+            raise RuntimeError(f"HTTP {r_px.status_code}")
+    except Exception as e_px:
+        msg_px_err = (
+            f"🌐 <b>Proxy residencial caído o rechazado en {nombre_cuenta}</b>\n\n"
+            f"No se tocó Instagram (tu cuenta está 100% intacta y sin pausa).\n"
+            f"Detalle: <code>{str(e_px)[:150]}</code>"
+        )
+        print(f"  [{cuenta_id}] {msg_px_err}")
+        enviar_mensaje_telegram(chat_id_tg, msg_px_err)
+        return False
+
     # Modo Blindaje Anti-Baneo: pausas humanas más lentas (3.5s - 7.0s) entre peticiones de API
     cl = Client(delay_range=[3.5, 7.0], proxy=proxy_url)
+
+    def _limpiar_headers_instagrapi(hdr_dict):
+        from collections.abc import MutableMapping
+        if not isinstance(hdr_dict, MutableMapping):
+            return hdr_dict
+        # 1. Eliminar hashes HMAC estáticos falsos del autor de instagrapi
+        for k_fake in ("IG-U-IG-DIRECT-REGION-HINT", "IG-U-SHBID", "IG-U-SHBTS"):
+            hdr_dict.pop(k_fake, None)
+        if "01f7f627f9ae4ce2874b2e04463efdb1" in str(hdr_dict.get("IG-U-RUR", "")):
+            if cl.ig_u_rur and "01f7f627f9ae4ce2874b2e04463efdb1" not in str(cl.ig_u_rur):
+                hdr_dict["IG-U-RUR"] = str(cl.ig_u_rur)
+            else:
+                hdr_dict.pop("IG-U-RUR", None)
+        # 2. Reemplazar Nav-Chain fijo de self_following por flujo real de subida de Reel
+        if "self_following" in str(hdr_dict.get("X-IG-Nav-Chain", "")):
+            hdr_dict["X-IG-Nav-Chain"] = (
+                "MainFeedFragment:feed_timeline:1,"
+                "ClipsCreationFragment:clips_creation:2,"
+                "ClipsShareSheetFragment:clips_share_sheet:3"
+            )
+        # 3. No enviar X-MID vacío/None
+        if not hdr_dict.get("X-MID") or str(hdr_dict.get("X-MID")) == "None":
+            hdr_dict.pop("X-MID", None)
+        # 4. Limpiar provenance_metadata "EXTERNAL" en X-Instagram-Rupload-Params
+        rupload_raw = hdr_dict.get("X-Instagram-Rupload-Params")
+        if rupload_raw and "EXTERNAL" in str(rupload_raw):
+            try:
+                rup_obj = json.loads(rupload_raw)
+                rup_obj.pop("provenance_metadata", None)
+                hdr_dict["X-Instagram-Rupload-Params"] = json.dumps(rup_obj)
+            except Exception:
+                pass
+        return hdr_dict
+
+    _orig_priv_headers = cl.private_headers
+    def _clean_private_headers(headers=None):
+        h_out = _limpiar_headers_instagrapi(_orig_priv_headers(headers=headers))
+        _limpiar_headers_instagrapi(cl.private.headers)
+        return h_out
+    cl.private_headers = _clean_private_headers
+
+    # Interceptar cl.private.get y cl.private.post para limpiar cl.private.headers (que _send_private_request pisa con base_headers)
+    _orig_priv_get = cl.private.get
+    def _clean_private_get(url, headers=None, **kw):
+        _limpiar_headers_instagrapi(cl.private.headers)
+        if isinstance(headers, dict):
+            headers = _limpiar_headers_instagrapi(dict(headers))
+        return _orig_priv_get(url, headers=headers, **kw)
+    cl.private.get = _clean_private_get
+
+    # Interceptar /upload_settings/ para eliminar la firma "ig_dummy" y codecs nulos de instagrapi
+    _orig_priv_post = cl.private.post
+    def _clean_private_post(url, data=None, headers=None, **kw):
+        _limpiar_headers_instagrapi(cl.private.headers)
+        if "/upload_settings/" in str(url) and isinstance(data, str) and "ig_dummy" in data:
+            try:
+                us_obj = json.loads(data)
+                props = us_obj.get("upload_setting_properties") or {}
+                net = props.get("network")
+                if isinstance(net, dict):
+                    net["download_latency_connection_quality"] = "EXCELLENT"
+                    net["network_connection_name"] = "WIFI"
+                    net["download_bandwidth_connection_quality"] = "EXCELLENT"
+                vid = props.get("video")
+                if isinstance(vid, dict):
+                    vid["source_video_codec"] = "h264"
+                    vid["audio_codec_type"] = "mp4a.40.2"
+                    vid["audio_bit_rate_bps"] = 128000
+                    f_bytes = int(vid.get("video_original_file_size") or 0)
+                    dur_ms = max(1000, int(vid.get("video_duration_milliseconds") or 30000))
+                    if f_bytes > 0:
+                        vid["video_bit_rate_bps"] = max(800000, int((f_bytes * 8 * 1000) / dur_ms) - 128000)
+                    else:
+                        vid["video_bit_rate_bps"] = 2850000
+                data = json.dumps(us_obj)
+                new_len = str(len(data.encode("utf-8")))
+                if isinstance(headers, dict):
+                    headers = dict(headers)
+                    headers["Content-Length"] = new_len
+                    headers["X-Entity-Length"] = new_len
+            except Exception:
+                pass
+        if isinstance(headers, dict):
+            headers = _limpiar_headers_instagrapi(dict(headers))
+        return _orig_priv_post(url, data=data, headers=headers, **kw)
+    cl.private.post = _clean_private_post
+
     try:
         cl.set_device(dict(device_cfg))
     except Exception:
@@ -1490,14 +1798,21 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
     # Huella de celular permanente por cuenta: nunca se resetea aunque cambie el sessionid
     identities = (historial.get("ig_identities") or {}) if historial is not None else {}
     identidad_restaurada = False
+    ig_saved = {}
     if historial is not None:
         ig_saved = identities.get(cuenta_id) or (historial.get("ig_identity") if cuenta_id in ("cuenta1", "frutnovelas776") else {}) or {}
         if isinstance(ig_saved, dict) and ig_saved.get("settings"):
             try:
-                cl.set_settings(dict(ig_saved["settings"]))
+                saved_st = dict(ig_saved["settings"])
+                saved_st["country"] = "US"
+                saved_st["country_code"] = 1
+                saved_st["locale"] = "es_ES"
+                saved_st["timezone_offset"] = -18000
+                saved_st["timezone_name"] = "America/New_York"
+                cl.set_settings(saved_st)
                 identidad_restaurada = True
-                dev_m = (ig_saved["settings"].get("device_settings") or {}).get("model") or device_cfg.get("model", "Android")
-                dev_aid = (ig_saved["settings"].get("uuids") or {}).get("android_device_id", "")
+                dev_m = (saved_st.get("device_settings") or {}).get("model") or device_cfg.get("model", "Android")
+                dev_aid = (saved_st.get("uuids") or {}).get("android_device_id", "")
                 print(f"  [{cuenta_id}] 📱 Huella fija de celular restaurada ({dev_m} | {dev_aid}).")
             except Exception as e_id:
                 print(f"  [{cuenta_id}] Aviso restaurando huella fija: {e_id}")
@@ -1507,42 +1822,97 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
         except Exception:
             pass
 
+    # Alinear país con IP Verizon US, idioma español y zona horaria real (America/New_York UTC-5)
+    try:
+        cl.set_country("US")
+        cl.set_country_code(1)
+        cl.set_locale("es_ES")
+        cl.set_timezone_offset(-18000, timezone_name="America/New_York")
+        cl.settings["country"] = "US"
+        cl.settings["country_code"] = 1
+        cl.settings["locale"] = "es_ES"
+        cl.settings["timezone_offset"] = -18000
+        cl.settings["timezone_name"] = "America/New_York"
+    except Exception:
+        pass
+
+    def _guardar_huella_completa(sid_val):
+        if historial is None or not sid_val:
+            return
+        try:
+            st_now = cl.get_settings()
+            keys_keep = (
+                "uuids", "mid", "ig_u_rur", "ig_www_claim",
+                "device_settings", "user_agent",
+                "country", "country_code", "locale",
+                "timezone_offset", "timezone_name"
+            )
+            st_clean = {k: v for k, v in st_now.items() if k in keys_keep and v is not None}
+            historial.setdefault("ig_identities", {})[cuenta_id] = {
+                "sid_prefix": sid_val[:16],
+                "settings": st_clean,
+            }
+            guardar_historial(historial)
+        except Exception:
+            pass
+
+    def _hidratar_sesion_silenciosa(sid_val):
+        """
+        Restaura la sesión en memoria como la app Android nativa cuando la cookie ya fue validada,
+        evitando llamar a users/{id}/info/ en cada subida (0 llamadas extra a endpoints de perfil).
+        """
+        m_uid = re.match(r"^(\d+)", sid_val or "")
+        if not m_uid:
+            return False
+        uid_str = m_uid.group(1)
+        cl.settings["cookies"] = {"sessionid": sid_val, "ds_user_id": uid_str}
+        cl.init()
+        cl.authorization_data = {
+            "ds_user_id": uid_str,
+            "sessionid": sid_val,
+            "should_use_header_over_cookies": True,
+        }
+        cl.username = cuenta_id
+        cl.private.cookies.set("sessionid", sid_val)
+        cl.private.cookies.set("ds_user_id", uid_str)
+        cl.private.headers.update(cl.base_headers)
+        cl.private.headers.update({"Authorization": cl.authorization})
+        _limpiar_headers_instagrapi(cl.private.headers)
+        return True
+
     conectado = False
     error_login = ""
     if sid:
         try:
-            print(f"  [{cuenta_id}] Iniciando sesión en Instagram ({nombre_cuenta})...")
-            cl.login_by_sessionid(sid)
-            conectado = True
-            if historial is not None:
-                try:
-                    settings_actuales = cl.get_settings()
-                    settings_limpios = {
-                        k: v for k, v in settings_actuales.items()
-                        if k in ("uuids", "device_settings", "user_agent", "country", "country_code", "locale", "timezone_offset")
-                    }
-                    historial.setdefault("ig_identities", {})[cuenta_id] = {
-                        "sid_prefix": sid[:16],
-                        "settings": settings_limpios,
-                    }
-                    guardar_historial(historial)
-                except Exception:
-                    pass
+            saved_prefix = (ig_saved.get("sid_prefix") or "") if isinstance(ig_saved, dict) else ""
+            if identidad_restaurada and saved_prefix and sid.startswith(saved_prefix):
+                print(f"  [{cuenta_id}] ⚡ Sesión activa restaurada en memoria sin re-login ({nombre_cuenta}).")
+                conectado = _hidratar_sesion_silenciosa(sid)
+            else:
+                print(f"  [{cuenta_id}] Iniciando sesión en Instagram ({nombre_cuenta})...")
+                cl.login_by_sessionid(sid)
+                conectado = True
+                _guardar_huella_completa(sid)
         except Exception as e:
             error_login = str(e)
             print(f"  [{cuenta_id}] Aviso: falló login_by_sessionid principal ({e}).")
-            # Auto-respaldo: si en historial_bot.json hay una sesión distinta recién renovada, probarla antes de fallar
+            # Auto-respaldo: si en historial_bot.json hay una sesión distinta recién renovada, validar que sea del mismo UID antes de probarla
             sid_backup = urllib.parse.unquote(((historial or {}).get("ig_sessions") or {}).get(cuenta_id, "").strip())
-            if sid_backup and sid_backup != sid:
+            expected_uid = ((identities.get(cuenta_id) or {}).get("sid_prefix") or "").split(":")[0].strip()
+            backup_uid = sid_backup.split(":")[0].strip() if sid_backup else ""
+            if sid_backup and sid_backup != sid and (not expected_uid or not backup_uid or backup_uid == expected_uid):
                 try:
                     print(f"  [{cuenta_id}] Probando sesión de respaldo guardada en historial_bot.json...")
                     cl.login_by_sessionid(sid_backup)
                     conectado = True
                     sid = sid_backup
+                    _guardar_huella_completa(sid_backup)
                     print(f"  [{cuenta_id}] ✅ Sesión de respaldo conectada con éxito.")
                 except Exception as e_bk:
                     error_login = str(e_bk)
                     print(f"  [{cuenta_id}] Aviso: también falló sesión de respaldo ({e_bk}).")
+            elif sid_backup and expected_uid and backup_uid and backup_uid != expected_uid:
+                print(f"  [{cuenta_id}] 🛡️ Sesión de respaldo ignorada por seguridad (UID {backup_uid} != esperado {expected_uid}).")
 
     if not conectado and user and pwd:
         try:
@@ -1569,26 +1939,43 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
     print(f"  [{cuenta_id}] Subiendo Reel a Instagram: {os.path.basename(video_path)}...")
     print(f"  [{cuenta_id}] Descripción: {caption}")
 
-    kwargs = {"path": Path(video_path), "caption": caption}
+    # Neutralizar firmas forenses de instagrapi ("media_folder": "ScreenRecorder", "poster_frame_index": 70)
+    import random as _rnd_ig
+    carpetas_reales = {
+        "samsung": ["Camera", "DCIM", "Movies"],
+        "xiaomi": ["Camera", "DCIM", "Movies"],
+        "motorola": ["Camera", "Movies", "DCIM"],
+        "google": ["Camera", "Movies", "DCIM"],
+    }
+    marca_dev = str((device_cfg or {}).get("manufacturer", "")).lower()
+    folder_opciones = carpetas_reales.get(marca_dev, ["Camera", "DCIM", "Movies"])
+    ts_export = time.gmtime(time.time() - _rnd_ig.randint(45, 240))
+    extra_forense = {
+        "media_folder": _rnd_ig.choice(folder_opciones),
+        "poster_frame_index": _rnd_ig.randint(32, 115),
+        "date_time_original": time.strftime("%Y%m%dT%H%M%S.000Z", ts_export),
+    }
+
+    kwargs = {"path": Path(video_path), "caption": caption, "extra_data": extra_forense}
     if cover_path and os.path.exists(cover_path):
         kwargs["thumbnail"] = Path(cover_path)
         print(f"  [{cuenta_id}] Portada personalizada adjunta: {os.path.basename(cover_path)}")
 
-    # Pausa humana natural tras conectar antes de subir el Reel (evita patrón instantáneo de bot)
-    import random as _rnd_ig
-    time.sleep(_rnd_ig.uniform(3.0, 5.5))
+    # Apertura natural de la app antes de subir el Reel (pausa humana suave sin llamar a current_user repetitivo)
+    time.sleep(_rnd_ig.uniform(4.0, 7.5))
 
     # Pre-renderizar en segundo plano el video teaser de 15s solo si auto_story está explícitamente activado
     auto_story = bool(cfg_cuenta.get("auto_story", False))
     future_teaser = _IA_BG_POOL.submit(generar_teaser_historia, video_path, 15.0) if auto_story else None
 
-    # Reintento inteligente de subida (hasta 3 intentos con espera de 30s si hay fallo temporal)
+    # Subida segura: máximo 2 intentos (solo reintenta en fallos temporales de red/5xx, nunca en rechazo 4xx de Instagram)
     ultimo_err = ""
-    for intento in range(1, 4):
+    for intento in range(1, 3):
         try:
             if intento > 1:
-                print(f"  [{cuenta_id}] Reintentando subida a Instagram (intento {intento}/3)...")
+                print(f"  [{cuenta_id}] Reintentando subida a Instagram (intento {intento}/2)...")
             media = cl.clip_upload(**kwargs)
+            _guardar_huella_completa(sid)
             pk = getattr(media, "pk", None) or getattr(media, "id", "OK")
             code = getattr(media, "code", "")
             link = f"https://www.instagram.com/reel/{code}/" if code else f"ID: {pk}"
@@ -1617,11 +2004,11 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
                         )
                 fut_tg_async = _IA_BG_POOL.submit(_entregar_tg_bg)
 
-            # [Mejora 1, 2 y 4] Auto-Comentario Viral Dinámico + Fijar arriba (Pin Comment)
+            # [Mejora 1, 2 y 4] Auto-Comentario Viral Dinámico + Fijar arriba (Pin Comment) con tiempos de escritura humanos
             comentario_cfg = (cfg_cuenta.get("auto_comment") or "").strip()
             if comentario_cfg.lower() not in ("no", "off", "none", "0") and pk and pk != "OK":
                 try:
-                    time.sleep(1.5)
+                    time.sleep(_rnd_ig.uniform(6.5, 11.0))
                     comentario_auto = generar_comentario_viral(
                         parte_num=parte_num,
                         custom_comment=comentario_cfg,
@@ -1634,10 +2021,10 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
                     c_pk = getattr(comment_obj, "pk", None) or getattr(comment_obj, "id", None)
                     print(f"  [{cuenta_id}] 💬 Auto-comentario viral publicado: {comentario_auto}")
 
-                    # Fijar el comentario arriba (Pin Comment) para máxima visibilidad
+                    # Fijar el comentario arriba (Pin Comment) con pausa humana realista
                     if c_pk:
                         try:
-                            time.sleep(1.0)
+                            time.sleep(_rnd_ig.uniform(3.0, 5.5))
                             try:
                                 cl.comment_pin(str(pk), str(c_pk))
                             except TypeError:
@@ -1729,29 +2116,37 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
         except Exception as e:
             ultimo_err = str(e)
             err_low = ultimo_err.lower()
-            print(f"  [{cuenta_id}] Error en intento {intento}/3 al subir Reel: {ultimo_err}")
+            print(f"  [{cuenta_id}] Error en intento {intento}/2 al subir Reel: {ultimo_err}")
 
-            # Si el error es de sesión caducada / challenge / login_required, no sirve reintentar: avisar al instante
-            if any(k in err_low for k in ("login_required", "challenge", "checkpoint", "not logged", "session", "logout", "feedback_required")):
+            # Si falló el proxy (407 / ProxyError / tunnel), NO pausar la cuenta IG 24h
+            if any(k in err_low for k in ("proxyerror", "407", "tunnel connection failed", "cannot connect to proxy")):
+                enviar_mensaje_telegram(
+                    chat_id_tg,
+                    f"🌐 <b>Error de proxy en {nombre_cuenta}</b> (tu cuenta IG NO fue pausada):\n<code>{ultimo_err[:180]}</code>"
+                )
+                return False
+
+            # Si el error es de sesión caducada / challenge / login_required / 4xx de Instagram, no reintentar para evitar feedback_required
+            if any(k in err_low for k in ("login_required", "challenge", "checkpoint", "not logged", "session", "logout", "feedback_required", "spam", "sentry", "two_factor", "consent_required", "action_blocked", "400", "403", "forbidden", "bad request")):
                 alerta = (
                     f"🚨 ALERTA EN {nombre_cuenta} (`{secret_name}`)\n\n"
                     f"Instagram bloqueó o pidió verificación durante la subida:\n`{ultimo_err[:180]}`\n\n"
-                    f"🛠️ Cómo resolverlo desde Telegram:\n"
+                    f"🛠️ Cómo resolverlo:\n"
                     f"1) Si es verificación/checkpoint, confirma 'Fui yo' en tu app de Instagram.\n"
-                    f"2) Luego renueva la sesión desde el bot con /login (soporta 2FA aquí mismo en Telegram) o actualiza `{secret_name}`.\n\n"
-                    f"⏸️ Pausé {nombre_cuenta} 24 h en el piloto automático para proteger la cuenta (se reactiva sola o al renovar con /login)."
+                    f"2) Luego renueva la sesión con `RENOVAR_SESION_PROXY.bat` (100% vía proxy Verizon).\n\n"
+                    f"⏸️ Pausé {nombre_cuenta} 24 h para proteger la cuenta (se reactiva sola al renovar sesión)."
                 )
                 pausar_cuenta(historial, cuenta_id, 24)
                 enviar_mensaje_telegram(chat_id_tg, alerta)
                 return False
 
-            if intento < 3:
-                print(f"  [{cuenta_id}] Esperando 30 segundos antes de reintentar...")
-                time.sleep(30)
+            if intento < 2:
+                print(f"  [{cuenta_id}] Error temporal de red; esperando 25 segundos para 1 único reintento seguro...")
+                time.sleep(25)
 
     enviar_mensaje_telegram(
         chat_id_tg,
-        f"⚠️ [{nombre_cuenta}] Fallaron los 3 intentos de subida a Instagram por error de red/servidor:\n`{ultimo_err[:180]}`"
+        f"⚠️ [{nombre_cuenta}] Fallaron los 2 intentos de subida a Instagram por error de red/servidor:\n`{ultimo_err[:180]}`"
     )
     return False
 
@@ -1797,6 +2192,11 @@ def main():
                 chat_id_cli = None
     if "chat_id_cli" not in locals():
         chat_id_cli = None
+    try:
+        _env_chat_raw = os.environ.get("CHAT_ID", "").strip()
+        chat_id_env = int(_env_chat_raw) if _env_chat_raw else None
+    except Exception:
+        chat_id_env = None
 
     if auto_diario and not cuenta_cli_explicita and not url_manual:
         try:
@@ -1866,7 +2266,8 @@ def main():
     if url_manual:
         print(f"  Procesando video elegido para [{cuenta_objetivo.upper()}] -> {url_manual}")
         elegido = obtener_info_video_directo(url_manual)
-        if not modo_previa and not modo_solo_render and cuenta_objetivo not in ("todas", "all"):
+        es_admin_manual = str(chat_id_cli or os.environ.get("CHAT_ID", "")).strip() == "8804356608"
+        if not modo_previa and not modo_solo_render and not es_admin_manual and cuenta_objetivo not in ("todas", "all"):
             vid_chk = str(elegido.get("id") or "")
             for h_item in (historial.get("history") or []):
                 if str(h_item.get("id") or "") == vid_chk and cuenta_objetivo in (h_item.get("accounts") or []) and h_item.get("ig_link"):
@@ -1977,13 +2378,32 @@ def main():
 
     os.makedirs(AUTO_REEL.REFS, exist_ok=True)
     os.makedirs(AUTO_REEL.OUT_DIR, exist_ok=True)
+    try:
+        _limite_out = time.time() - 7 * 86400
+        for _fn_old in os.listdir(AUTO_REEL.OUT_DIR):
+            _p_old = os.path.join(AUTO_REEL.OUT_DIR, _fn_old)
+            if os.path.isfile(_p_old) and os.path.getmtime(_p_old) < _limite_out:
+                os.remove(_p_old)
+    except Exception:
+        pass
 
-    chat_id_tg = chat_id_cli or cfg_seleccionada.get("owner_chat_id") or historial.get("telegram_chat_id")
+    chat_id_tg = chat_id_cli or chat_id_env or cfg_seleccionada.get("owner_chat_id") or historial.get("telegram_chat_id")
 
-    # [Mejora 3] Pre-Flight Check: Verificar credenciales de Instagram ANTES de renderizar
+    # [Mejora 3] Pre-Flight Check: Verificar credenciales y escudos anti-ban ANTES de descargar/renderizar
+    solo_entrega_global_pre = False
+    try:
+        if os.path.exists(GRANJA_PATH):
+            with open(GRANJA_PATH, "r", encoding="utf-8") as _fg_pre:
+                solo_entrega_global_pre = bool((json.load(_fg_pre) or {}).get("solo_entrega_telegram", False))
+    except Exception:
+        pass
+
     cuentas_a_verificar = [cuenta_objetivo] if cuenta_objetivo not in ("todas", "all") else [k for k, v in granja.items() if v.get("activa", False)]
     for cid_chk in cuentas_a_verificar[:1]:
         cfg_chk = granja.get(cid_chk) or {}
+        es_solo_ent_chk = solo_entrega_global_pre or bool(cfg_chk.get("solo_entrega_telegram", False)) or os.environ.get("FORCE_SOLO_ENTREGA", "").strip().lower() == "true"
+        if es_solo_ent_chk or modo_previa or modo_solo_render:
+            continue
         sec_name = cfg_chk.get("secret_sessionid") or "IG_SESSIONID"
         sid_chk, u_chk, p_chk, _ = obtener_credenciales_ig(sec_name, historial=historial, cuenta_id=cid_chk)
         if not sid_chk and not (u_chk and p_chk):
@@ -1992,6 +2412,13 @@ def main():
             if chat_id_tg:
                 enviar_mensaje_telegram(chat_id_tg, msg_err)
             return 1
+        if len(cuentas_a_verificar) == 1:
+            ok_shield, msg_shield = verificar_escudos_antiban(cid_chk, cfg_chk, historial, granja, chat_id_tg=chat_id_tg)
+            if not ok_shield:
+                print(f"  [Pre-Flight Anti-Ban] Frenado antes de descargar/renderizar para @{cid_chk}.")
+                if chat_id_tg:
+                    enviar_mensaje_telegram(chat_id_tg, msg_shield)
+                return 0
 
     # Paso A: Descargar con AUTO_REEL (usando vid_id para cachear links cortos y play_url directo sin doble llamada API)
     slug = AUTO_REEL.slug_from_url(url, vid_id=vid_id)
@@ -2066,10 +2493,62 @@ def main():
     for idx_c, cid in enumerate(cuentas_a_subir):
         cfg_c = granja.get(cid) or {}
         estilo = cfg_c.get("estilo_unico") or {}
-        cta_cuenta = cfg_c.get("cta") or AUTO_REEL.CTA
+        cta_raw = (cfg_c.get("cta") or AUTO_REEL.CTA).strip()
+        if not cta_raw or cta_raw == "SÍGUEME PARA DESCUBRIR|LA PRÓXIMA HISTORIA":
+            cta_cuenta = random.choice([
+                "SÍGUEME PARA DESCUBRIR|LA PRÓXIMA HISTORIA",
+                "SÍGUEME SI QUIERES VER|LA SEGUNDA PARTE",
+                "NO TE PIERDAS EL FINAL|SÍGUEME PARA MÁS",
+                "GUARDA Y SÍGUEME PARA|MÁS HISTORIAS ASÍ",
+                "SÍGUEME PARA SABER|QUÉ PASÓ DESPUÉS",
+            ])
+        else:
+            cta_cuenta = cta_raw
 
         # Obtenemos el estilo rotativo dinámico para este post de esta cuenta (anti-repetición)
         estilo_post = obtener_siguiente_estilo(cid, historial)
+
+        # Rotación especial de los 3 estilos para @cuenta_general
+        if cid == "cuenta_general" or estilo.get("modo_hook") == "rotativo_3":
+            rot_3 = [
+                {
+                    "name": "Dorado Viral",
+                    "modo_hook": "drama",
+                    "font_file": "impact.ttf",
+                    "cta_color": "#FFE600",
+                    "theme": {"name": "Gold", "fill": (15, 15, 20, 215), "outline": (255, 215, 0, 255), "accent": (255, 230, 40, 255)}
+                },
+                {
+                    "name": "Cyan Neón Pro",
+                    "modo_hook": "cyan_highlight",
+                    "font_file": "trebucbd.ttf",
+                    "cta_color": "#00F0FF",
+                    "theme": {"name": "Cyan", "fill": (10, 20, 35, 215), "outline": (0, 235, 255, 255), "accent": (0, 240, 255, 255)}
+                },
+                {
+                    "name": "Blanco Puro 3D",
+                    "modo_hook": "blanco_puro",
+                    "font_file": "impact.ttf",
+                    "cta_color": "#FFFFFF",
+                    "theme": {"name": "Blanco 3D", "fill": (15, 15, 15, 220), "outline": (255, 255, 255, 255), "accent": (255, 255, 255, 255)}
+                }
+            ]
+            rot_idx = int((historial.get("account_style_rot") or {}).get(cid, 0)) % 3
+            est_elegido = rot_3[rot_idx]
+            estilo = {**estilo, **est_elegido}
+            estilo_post = {
+                **estilo_post,
+                "name": est_elegido["name"],
+                "font": est_elegido["font_file"],
+                "accent_hex": est_elegido["cta_color"],
+                "fill": est_elegido["theme"]["fill"],
+                "outline": est_elegido["theme"]["outline"],
+                "accent": est_elegido["theme"]["accent"]
+            }
+            if "account_style_rot" not in historial or not isinstance(historial["account_style_rot"], dict):
+                historial["account_style_rot"] = {}
+            historial["account_style_rot"][cid] = rot_idx + 1
+            print(f"  🎨 [@cuenta_general] Estilo rotativo #{rot_idx + 1}/3 activado: {est_elegido['name']}")
         print(f"\n  >>> Procesando copia única para [{cid.upper()}] ({cfg_c.get('nombre', cid)}) | Estilo: {estilo_post['name']} ({estilo_post['font']}, {estilo_post['accent_hex']})...")
         nombre = f"REEL_{cid}_{info['serie_archivo']}" + ("" if info["parte"] in (0, 1) else f" parte {info['parte']}")
         out_path = os.path.join(AUTO_REEL.OUT_DIR, nombre + ".mp4")
@@ -2079,12 +2558,14 @@ def main():
             src, dur, info["hook"], cta_cuenta, out_path,
             zoom_w=estilo.get("zoom_w", 1090),
             zoom_h=estilo.get("zoom_h", 1939),
-            cta_color=estilo_post["accent_hex"],
-            font_file=estilo_post["font"],
+            cta_color=estilo.get("cta_color") or estilo_post["accent_hex"],
+            font_file=estilo.get("font_file") or estilo_post["font"],
             speed_factor=estilo.get("speed_factor", 1.0),
             trim_start=estilo.get("trim_start", 0.0),
             is_vertical=v_meta.get("is_vertical", True),
             has_audio=v_meta.get("has_audio", True),
+            modo_hook=estilo.get("modo_hook", "drama"),
+            cuenta_id=cid,
         )
         if not ok:
             print(f"  [{cid}] ERROR durante el renderizado con FFmpeg.")
@@ -2149,42 +2630,90 @@ def main():
                 print("  ⚠️ Falló el envío del video a Telegram.")
             return 0
 
+        # Modo Solo Entrega a Telegram (0% contacto con Instagram: entrega video HD + título + descripción + hashtags)
+        solo_entrega_global = False
+        try:
+            if os.path.exists(GRANJA_PATH):
+                with open(GRANJA_PATH, "r", encoding="utf-8") as _fg_se:
+                    solo_entrega_global = bool((json.load(_fg_se) or {}).get("solo_entrega_telegram", False))
+        except Exception:
+            pass
+        forzar_entrega_env = os.environ.get("FORCE_SOLO_ENTREGA", "").strip().lower() == "true"
+        es_solo_entrega = forzar_entrega_env or solo_entrega_global or bool(cfg_c.get("solo_entrega_telegram", False))
+
+        if es_solo_entrega:
+            if info.get("caption_future"):
+                try:
+                    res_cap = info["caption_future"].result(timeout=15)
+                    if res_cap:
+                        info["caption_ig"] = res_cap
+                except Exception:
+                    pass
+                info["caption_future"] = None
+
+            import html as _html_tg
+            hook_clean = str(info.get("hook") or "").replace("|", " ").strip()
+            hook_esc = _html_tg.escape(hook_clean)
+            copy_full = str(info.get("caption_ig") or "").strip()
+            copy_esc = _html_tg.escape(copy_full)
+
+            if hook_clean and not copy_full.lower().startswith(hook_clean.lower()):
+                caption_entrega = f"<b>{hook_esc}</b>\n\n{copy_esc}"
+            else:
+                caption_entrega = copy_esc or f"<b>{hook_esc}</b>"
+            print(f"  📦 MODO SOLO ENTREGA: Enviando video HD + título + descripción + hashtags a Telegram ({chat_id_tg})...")
+            ok_tg = enviar_video_telegram(
+                chat_id_tg, out_path, caption=caption_entrega,
+                meta={
+                    "hook": info.get("hook", ""),
+                    "caption": copy_full,
+                    "video_url": url,
+                    "account": cid
+                }
+            )
+            if cover_jpg and os.path.exists(cover_jpg):
+                enviar_foto_telegram(chat_id_tg, cover_jpg, caption="🖼️ <b>Portada lista para Instagram Reels</b>")
+            borrar_mensaje_telegram(chat_id_tg, msg_render_id)
+            f_path_tg = ok_tg if isinstance(ok_tg, str) else ""
+            delivery_data = {
+                "status": "ready",
+                "id": vid_id,
+                "video_url": url,
+                "file_path": f_path_tg,
+                "hook": info.get("hook", ""),
+                "caption": copy_full,
+                "account": cid,
+                "ts": int(time.time()),
+                "date": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            }
+            try:
+                with open("latest_delivery.json", "w", encoding="utf-8") as f_deliv:
+                    json.dump(delivery_data, f_deliv, indent=2)
+                historial["latest_delivery"] = delivery_data
+                print("  💾 latest_delivery.json guardado para entrega web global.")
+            except Exception as e_deliv:
+                print(f"  Aviso guardando latest_delivery.json: {e_deliv}")
+
+            if ok_tg:
+                print("  ✅ Video y copy entregados en Telegram (0% contacto con Instagram).")
+                links_publicados.append(f"• {cfg_c.get('nombre', cid)}: SOLO_ENTREGA_TELEGRAM")
+            else:
+                print("  ⚠️ Aviso: no se pudo enviar el video a Telegram, enviando texto de respaldo (no se marca como entregado).")
+                enviar_mensaje_telegram(chat_id_tg, caption_entrega)
+            continue
+
         if not modo_solo_render:
             if idx_c > 0:
                 print("  Pausa de seguridad entre cuentas de la granja (12 s)...")
                 time.sleep(12)
 
-            # Espaciador Anti-Spam (Cooldown) por cuenta
             last_uploads = historial.setdefault("last_upload_by_account", {})
-            last_ts = last_uploads.get(cid)
-            if last_ts:
-                try:
-                    elapsed = time.time() - float(last_ts)
-                    if 0 <= elapsed < 120:
-                        wait_s = int(120 - elapsed)
-                        print(f"  ⏳ Cooldown anti-spam para {cid}: esperando {wait_s}s...")
-                        time.sleep(wait_s)
-                    elif 0 <= elapsed < 900 and chat_id_tg:
-                        mins = max(1, int(elapsed // 60))
-                        enviar_mensaje_telegram(
-                            chat_id_tg,
-                            f"⏳ Aviso anti-spam: {cfg_c.get('nombre', cid)} publicó hace {mins} min. Se recomienda esperar 15-20 min entre Reels por cuenta para cuidar el alcance."
-                        )
-                except Exception:
-                    pass
-
-            # Mejora #13: Verificar límite de publicaciones por cuenta por día (Anti-Spam)
-            max_dia = int(cfg_c.get("max_posts_dia") or cfg_c.get("posts_por_dia") or 15)
-            hoy_str = datetime.now().strftime("%Y-%m-%d")
-            posts_hoy_cuenta = sum(
-                1 for h in (historial.get("history") or [])
-                if cid in (h.get("accounts") or []) and str(h.get("date", "")).startswith(hoy_str) and h.get("ig_link")
-            )
-            if posts_hoy_cuenta >= max_dia:
-                alerta_limite = f"🛑 @{cid} ya alcanzó su límite diario de {max_dia} posts hoy ({posts_hoy_cuenta}/{max_dia}). Subida omitida para cuidar la cuenta."
-                print(f"  {alerta_limite}")
+            ok_shield, msg_shield = verificar_escudos_antiban(cid, cfg_c, historial, granja, chat_id_tg=chat_id_tg)
+            if not ok_shield:
+                print(f"  [Escudo Anti-Ban] Subida frenada para @{cid}.")
+                borrar_mensaje_telegram(chat_id_tg, msg_render_id)
                 if chat_id_tg:
-                    enviar_mensaje_telegram(chat_id_tg, alerta_limite)
+                    enviar_mensaje_telegram(chat_id_tg, msg_shield)
                 continue
 
             if info.get("caption_future"):
@@ -2206,7 +2735,10 @@ def main():
                 raw_desc=raw_desc,
             )
             if ig_link:
-                last_uploads[cid] = time.time()
+                now_ts = time.time()
+                last_uploads[cid] = now_ts
+                historial["last_global_upload_ts"] = now_ts
+                historial["last_global_upload_cid"] = cid
                 (historial.get("pausa_cuentas") or {}).pop(cid, None)
                 first_seen = historial.setdefault("account_first_seen", {})
                 if cid not in first_seen:
