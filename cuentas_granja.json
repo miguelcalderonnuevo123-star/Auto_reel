@@ -50,17 +50,20 @@
         "trim_start": 0
       },
       "device": {
-        "android_version": 30,
-        "android_release": "11",
+        "android_version": 33,
+        "android_release": "13",
         "dpi": "420dpi",
         "resolution": "1080x2400",
-        "manufacturer": "samsung",
-        "device": "SM-A525F",
-        "model": "Galaxy A52",
-        "cpu": "universal"
+        "manufacturer": "google",
+        "device": "panther",
+        "model": "Pixel 7",
+        "cpu": "tensor",
+        "app_version": "449.0.0.52.84",
+        "version_code": "1079242191",
+        "bloks_versioning_id": "799db3e387d7a21a19c72918b8698b6cd28a1516ade363792c100ed45a0f9f0b"
       },
-      "proxy": "",
-      "solo_entrega_telegram": true,
+      "proxy": "http://maykellazaro60:offF3DuKk2@208.214.163.166:50100",
+      "solo_entrega_telegram": false,
       "hashtags_base": [
         "#novelasanimadas",
         "#frutinovelas",
@@ -70,5 +73,5 @@
       ]
     }
   },
-  "solo_entrega_telegram": true
+  "solo_entrega_telegram": false
 }
