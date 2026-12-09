@@ -661,49 +661,64 @@ def cazar_mejor_fotograma(video_path, dur, min_t=1.0):
 # ============================================================
 ESTILOS_VIRALES = [
     {
-        "name": "Minimalista Dorado",
+        "name": "Cine Dorado Pro",
         "layout": 0,
-        "font": "impact.ttf",
-        "accent_hex": "#FFE600",
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#FFE066",
         "fill": (15, 15, 20, 215),
-        "outline": (255, 215, 0, 255),
-        "accent": (255, 224, 45, 255),
+        "outline": (255, 200, 55, 255),
+        "accent": (255, 224, 95, 255),
+        "grad_top": (255, 244, 175),
+        "grad_bot": (235, 152, 20),
+        "glow": (255, 180, 35, 120),
     },
     {
-        "name": "Resaltado Coral",
+        "name": "Glassmorphism Cyan Pro",
         "layout": 1,
-        "font": "arialbd.ttf",
-        "accent_hex": "#FF3A52",
-        "fill": (28, 12, 16, 235),
-        "outline": (255, 58, 82, 255),
-        "accent": (255, 58, 82, 255),
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#00D7FF",
+        "fill": (14, 18, 30, 145),
+        "outline": (0, 215, 255, 240),
+        "accent": (130, 245, 255, 255),
+        "grad_top": (130, 245, 255),
+        "grad_bot": (0, 185, 255),
+        "glow": (0, 210, 255, 95),
     },
     {
-        "name": "Editorial Glass Cyan",
+        "name": "Poster Cine Fuego Pro",
         "layout": 2,
-        "font": "segoeuib.ttf",
-        "accent_hex": "#00EBFF",
-        "fill": (14, 18, 28, 205),
-        "outline": (0, 235, 255, 255),
-        "accent": (120, 245, 255, 255),
+        "font": "BebasNeue-Regular.ttf",
+        "accent_hex": "#FF3B5C",
+        "fill": (18, 10, 16, 220),
+        "outline": (255, 59, 92, 245),
+        "accent": (255, 125, 85, 255),
+        "grad_top": (255, 130, 85),
+        "grad_bot": (235, 25, 65),
+        "glow": (255, 55, 75, 130),
     },
     {
-        "name": "Inferior Degradado Lima",
+        "name": "Glassmorphism Coral Pro",
         "layout": 3,
-        "font": "impact.ttf",
-        "accent_hex": "#39FF14",
-        "fill": (10, 22, 14, 225),
-        "outline": (57, 255, 20, 255),
-        "accent": (180, 255, 120, 255),
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#FF6B81",
+        "fill": (22, 12, 22, 145),
+        "outline": (255, 90, 115, 240),
+        "accent": (255, 185, 195, 255),
+        "grad_top": (255, 195, 160),
+        "grad_bot": (255, 65, 108),
+        "glow": (255, 75, 110, 105),
     },
     {
-        "name": "Cine Streaming",
+        "name": "Cine Esmeralda Pro",
         "layout": 4,
-        "font": "trebucbd.ttf",
-        "accent_hex": "#EB1E46",
-        "fill": (18, 12, 24, 235),
-        "outline": (235, 30, 70, 255),
-        "accent": (255, 215, 60, 255),
+        "font": "BebasNeue-Regular.ttf",
+        "accent_hex": "#39FF14",
+        "fill": (10, 22, 16, 220),
+        "outline": (57, 255, 120, 240),
+        "accent": (160, 255, 140, 255),
+        "grad_top": (195, 255, 145),
+        "grad_bot": (20, 215, 115),
+        "glow": (35, 235, 120, 115),
     },
 ]
 
@@ -756,36 +771,52 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
         return None
 
     try:
-        from PIL import ImageEnhance
+        import math
+        from PIL import ImageEnhance, ImageFilter
         img_rgb = Image.open(cover_jpg).convert("RGB")
-        # Micro-contraste (+8%) y nitidez (+12%) profesional sobre el fotograma capturado
-        img_rgb = ImageEnhance.Contrast(img_rgb).enhance(1.08)
-        img_rgb = ImageEnhance.Sharpness(img_rgb).enhance(1.12)
-        img = img_rgb.convert("RGBA")
-        w, h = img.size
+        # Color grading cinematográfico: micro-contraste (+12%), color (+10%), nitidez (+18%) + viñeta radial suave
+        img_rgb = ImageEnhance.Contrast(img_rgb).enhance(1.12)
+        img_rgb = ImageEnhance.Color(img_rgb).enhance(1.10)
+        img_rgb = ImageEnhance.Sharpness(img_rgb).enhance(1.18)
+        w, h = img_rgb.size
+        vig = Image.new("L", (w // 4, h // 4), 255)
+        vd = ImageDraw.Draw(vig)
+        cx, cy = w // 8, h // 8
+        max_r = math.hypot(cx, cy)
+        for r_step in range(int(max_r), 0, -4):
+            frac = r_step / max_r
+            val = int(255 - 105 * max(0.0, (frac - 0.56) / 0.44) ** 1.7)
+            vd.ellipse([cx - r_step, cy - r_step, cx + r_step, cy + r_step], fill=max(120, val))
+        vig = vig.resize((w, h), Image.Resampling.BILINEAR)
+        img = Image.composite(img_rgb, Image.new("RGB", (w, h), (6, 8, 14)), vig).convert("RGBA")
 
-        # 1. Resolver estilo y layout rotativo (5 diseños distintos que rotan en TODAS las cuentas)
+        # 1. Resolver estilo y layout rotativo V3.2 Studio (5 diseños pro que rotan en TODAS las cuentas)
+        base_sel = ESTILOS_VIRALES[estilo_idx % len(ESTILOS_VIRALES)]
         if estilo_rotativo and isinstance(estilo_rotativo, dict):
+            layout_id = int(estilo_rotativo.get("layout", estilo_idx % len(ESTILOS_VIRALES))) % 5
+            ref_sel = ESTILOS_VIRALES[layout_id]
             cfg_estilo = {
-                "fill": tuple(estilo_rotativo.get("fill", (15, 15, 20, 215))),
-                "outline": tuple(estilo_rotativo.get("outline", (255, 215, 0, 255))),
-                "accent": tuple(estilo_rotativo.get("accent", (255, 224, 45, 255))),
-                "name": estilo_rotativo.get("name", "Viral"),
-                "layout": int(estilo_rotativo.get("layout", estilo_idx % 5)),
+                "fill": tuple(estilo_rotativo.get("fill", ref_sel["fill"])),
+                "outline": tuple(estilo_rotativo.get("outline", ref_sel["outline"])),
+                "accent": tuple(estilo_rotativo.get("accent", ref_sel["accent"])),
+                "grad_top": tuple(estilo_rotativo.get("grad_top", ref_sel["grad_top"])),
+                "grad_bot": tuple(estilo_rotativo.get("grad_bot", ref_sel["grad_bot"])),
+                "glow": tuple(estilo_rotativo.get("glow", ref_sel["glow"])),
+                "name": estilo_rotativo.get("name", ref_sel["name"]),
+                "layout": layout_id,
             }
-            font_file = estilo_rotativo.get("font") or "arialbd.ttf"
+            font_file = estilo_rotativo.get("font") or ref_sel["font"]
         else:
-            estilo_sel = ESTILOS_VIRALES[estilo_idx % len(ESTILOS_VIRALES)]
-            cfg_estilo = estilo_sel
-            font_file = estilo_sel.get("font") or "arialbd.ttf"
-
-        layout_id = int(cfg_estilo.get("layout", estilo_idx % 5)) % 5
+            cfg_estilo = base_sel
+            layout_id = int(base_sel.get("layout", estilo_idx % 5)) % 5
+            font_file = base_sel.get("font") or "Poppins-ExtraBold.ttf"
 
         def _resolver_fuente(fname, size):
             candidatos_f = [os.path.join(ASSETS_DIR, fname)]
             if os.name == "nt":
                 candidatos_f.append(os.path.join(r"C:\Windows\Fonts", fname))
             candidatos_f.extend([
+                os.path.join(ASSETS_DIR, "Poppins-ExtraBold.ttf"),
                 os.path.join(ASSETS_DIR, "arialbd.ttf"),
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
@@ -798,16 +829,19 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
                         continue
             return ImageFont.load_default()
 
-        def _ajustar_fuente(draw_obj, fname, lns, max_w=920, start_fs=88, min_fs=46):
+        def _ajustar_linea(fname, texto_ln, max_w=920, start_fs=92, min_fs=42):
+            dummy = ImageDraw.Draw(Image.new("L", (10, 10)))
             fs_cur = start_fs
             f_cur = _resolver_fuente(fname, fs_cur)
+            tw_cur = 0
             while fs_cur >= min_fs:
                 f_cur = _resolver_fuente(fname, fs_cur)
-                tw_m = max((draw_obj.textbbox((0, 0), ln, font=f_cur)[2] - draw_obj.textbbox((0, 0), ln, font=f_cur)[0] for ln in lns), default=0)
-                if tw_m <= max_w:
+                bb = dummy.textbbox((0, 0), texto_ln, font=f_cur)
+                tw_cur = bb[2] - bb[0]
+                if tw_cur <= max_w:
                     break
                 fs_cur -= 2
-            return f_cur, fs_cur
+            return f_cur, fs_cur, tw_cur
 
         def _gradiente_vertical(y_ini, y_fin, max_alpha, invertido=False):
             grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -815,115 +849,154 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
             span = max(1, y_fin - y_ini)
             for y in range(y_ini, y_fin):
                 t = (y - y_ini) / span
-                a = int(max_alpha * ((t ** 1.35) if invertido else ((1.0 - t) ** 1.55)))
-                gd.line([(0, y), (w, y)], fill=(8, 10, 18, a))
+                a = int(max_alpha * ((t ** 1.45) if invertido else ((1.0 - t) ** 1.65)))
+                gd.line([(0, y), (w, y)], fill=(6, 8, 16, a))
             return grad
+
+        def _dibujar_texto_gradiente(canv, pos, texto_ln, f_obj, top_rgb, bot_rgb, glow_rgba=None, glow_r=18, shadow_a=210):
+            tx, ty = pos
+            tmask = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(tmask).text((tx, ty), texto_ln, font=f_obj, fill=255)
+            bb = tmask.getbbox()
+            if not bb:
+                return canv
+            # 1) Sombra difusa GaussianBlur
+            sh_m = Image.new("L", (w, h), 0)
+            ImageDraw.Draw(sh_m).text((tx, ty + 10), texto_ln, font=f_obj, fill=shadow_a)
+            sh_m = sh_m.filter(ImageFilter.GaussianBlur(radius=14))
+            sh_l = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            sh_l.paste((0, 0, 0, 255), (0, 0), sh_m)
+            canv = Image.alpha_composite(canv, sh_l)
+            # 2) Glow ambiental difuso real
+            if glow_rgba:
+                gl_l = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                gl_l.paste(glow_rgba, (0, 0), tmask.filter(ImageFilter.GaussianBlur(radius=glow_r)))
+                canv = Image.alpha_composite(canv, gl_l)
+            # 3) Degradado vertical real dentro de los glifos
+            x0, y0_b, x1, y1_b = bb
+            gpatch = Image.new("RGBA", (x1 - x0, y1_b - y0_b), (0, 0, 0, 255))
+            gpd = ImageDraw.Draw(gpatch)
+            gh = max(1, y1_b - y0_b)
+            for gy in range(gh):
+                t = gy / gh
+                r = int(top_rgb[0] + (bot_rgb[0] - top_rgb[0]) * t)
+                g_c = int(top_rgb[1] + (bot_rgb[1] - top_rgb[1]) * t)
+                b = int(top_rgb[2] + (bot_rgb[2] - top_rgb[2]) * t)
+                gpd.line([(0, gy), (x1 - x0, gy)], fill=(r, g_c, b, 255))
+            tl = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            tl.paste(gpatch, (x0, y0_b), tmask.crop(bb))
+            return Image.alpha_composite(canv, tl)
+
+        def _dibujar_glass_panel(canv, bx1, by1, bx2, by2, badge_txt, accent_pill, lns, top_rgb, bot_rgb, glow_rgba):
+            # Desenfoque REAL del fotograma subyacente (Frosted Glassmorphism)
+            patch = canv.crop((bx1, by1, bx2, by2)).filter(ImageFilter.GaussianBlur(radius=24))
+            frosted = Image.alpha_composite(patch, Image.new("RGBA", patch.size, (14, 18, 30, 140)))
+            rmask = Image.new("L", patch.size, 0)
+            ImageDraw.Draw(rmask).rounded_rectangle([0, 0, patch.size[0] - 1, patch.size[1] - 1], radius=34, fill=255)
+            # Sombra ambiental suave
+            sh_g = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(sh_g).rounded_rectangle([bx1, by1 + 14, bx2, by2 + 18], radius=34, fill=(0, 0, 0, 145))
+            canv = Image.alpha_composite(canv, sh_g.filter(ImageFilter.GaussianBlur(radius=20)))
+            canv.paste(frosted, (bx1, by1), rmask)
+            # Borde fino + luz especular superior + badge brillante
+            ov_g = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            dg = ImageDraw.Draw(ov_g)
+            dg.rounded_rectangle([bx1, by1, bx2, by2], radius=34, outline=(255, 255, 255, 95), width=2)
+            dg.line([(bx1 + 42, by1 + 2), (bx2 - 42, by1 + 2)], fill=(255, 255, 255, 210), width=3)
+            f_tag = _resolver_fuente("Poppins-SemiBold.ttf", 24)
+            ptw_g = dg.textbbox((0, 0), badge_txt, font=f_tag)[2]
+            dg.rounded_rectangle([bx1 + 40, by1 + 24, bx1 + 40 + ptw_g + 44, by1 + 64], radius=20, fill=accent_pill)
+            dg.text((bx1 + 62, by1 + 29), badge_txt, font=f_tag, fill=(10, 16, 26, 255))
+            canv = Image.alpha_composite(canv, ov_g)
+            cur_y = by1 + 80
+            for idx_l, ln_t in enumerate(lns[:3]):
+                f_ln, fs_ln, _ = _ajustar_linea("Poppins-ExtraBold.ttf", ln_t, max_w=(bx2 - bx1 - 80), start_fs=68, min_fs=42)
+                if idx_l == 0 and len(lns) > 1:
+                    canv = _dibujar_texto_gradiente(canv, (bx1 + 40, cur_y), ln_t, f_ln, (255, 255, 255), (226, 236, 248), shadow_a=125)
+                else:
+                    canv = _dibujar_texto_gradiente(canv, (bx1 + 40, cur_y), ln_t, f_ln, top_rgb, bot_rgb, glow_rgba=glow_rgba, glow_r=16, shadow_a=125)
+                cur_y += int(fs_ln * 1.15)
+            return canv
 
         lineas = [l.strip() for l in (hook_txt or "").split("|") if l.strip()]
         if not lineas:
             lineas = ["NUEVA HISTORIA"]
 
-        # Etiqueta dinámica contextual para layouts con badge (sin repetir siempre el mismo texto)
         hook_up = " ".join(lineas).upper()
         if "PARTE" in hook_up or "CAPÍTULO" in hook_up or "CAPITULO" in hook_up:
-            badge_din = "NUEVO EPISODIO"
+            badge_din, kicker_din = "NUEVO EPISODIO", "N U E V O   E P I S O D I O"
         elif any(k in hook_up for k in ("SECRET", "NADIE", "INCREÍBLE", "INCREIBLE", "DESCUBRI", "VERDAD")):
-            badge_din = "NO LO CREERÁS"
+            badge_din, kicker_din = "NO LO CREERÁS", "N O   L O   C R E E R Á S"
         elif any(k in hook_up for k in ("FINAL", "PAGÓ", "PAGO", "VENGANZA", "TRAICI")):
-            badge_din = "GIRO INESPERADO"
+            badge_din, kicker_din = "GIRO INESPERADO", "G I R O   I N E S P E R A D O"
         else:
-            badge_din = random.choice(["HISTORIA VIRAL", "NO LO CREERÁS", "MIRA EL FINAL", "SERIE VIRAL"])
-
-        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(overlay)
+            badge_din, kicker_din = "HISTORIA VIRAL", "H I S T O R I A   V I R A L"
 
         if layout_id == 0:
-            # 1. Minimalista Cinematográfico (sin caja + degradado superior + sombra profunda)
-            img = Image.alpha_composite(img, _gradiente_vertical(0, 860, 195, invertido=False))
-            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=940, start_fs=92)
-            lh = int(fs * 1.22)
-            y0 = 490
-            for i, ln in enumerate(lineas):
-                bb = draw.textbbox((0, 0), ln, font=font)
-                tw = bb[2] - bb[0]
-                tx = (w - tw) // 2
-                ty = y0 + i * lh
-                draw.text((tx + 6, ty + 8), ln, font=font, fill=(0, 0, 0, 210))
-                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
-                draw.text((tx, ty), ln, font=font, fill=col, stroke_width=6, stroke_fill=(0, 0, 0, 240))
-            draw.rounded_rectangle([w // 2 - 120, y0 + len(lineas) * lh + 14, w // 2 + 120, y0 + len(lineas) * lh + 22], radius=4, fill=cfg_estilo["accent"])
+            # PRO 1 — Cine / Netflix Dorado (Poppins ExtraBold + Degradado Metálico + Glow)
+            img = Image.alpha_composite(img, _gradiente_vertical(0, 920, 225, invertido=False))
+            ov0 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            d0 = ImageDraw.Draw(ov0)
+            fk = _resolver_fuente("Poppins-SemiBold.ttf", 28)
+            ktw = d0.textbbox((0, 0), kicker_din, font=fk)[2]
+            d0.line([(w // 2 - ktw // 2 - 86, 476), (w // 2 - ktw // 2 - 22, 476)], fill=(255, 212, 100, 220), width=3)
+            d0.line([(w // 2 + ktw // 2 + 22, 476), (w // 2 + ktw // 2 + 86, 476)], fill=(255, 212, 100, 220), width=3)
+            d0.text(((w - ktw) // 2, 460), kicker_din, font=fk, fill=(255, 222, 130, 245))
+            img = Image.alpha_composite(img, ov0)
+            y_cur = 504
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, twl = _ajustar_linea("Poppins-ExtraBold.ttf", ln, max_w=940, start_fs=(98 if is_hi else 86))
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=22)
+                else:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 255, 255), (215, 222, 235), glow_rgba=(255, 255, 255, 45), glow_r=12)
+                y_cur += int(fsl * 1.12)
 
         elif layout_id == 1:
-            # 2. Resaltado Nativo por Línea (cápsulas limpias ajustadas a cada frase + sombra)
-            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=880, start_fs=78)
-            lh = int(fs * 1.32)
-            y0 = 495
-            for i, ln in enumerate(lineas):
-                bb = draw.textbbox((0, 0), ln, font=font)
-                tw = bb[2] - bb[0]
-                bx1, bx2 = max(36, (w - tw) // 2 - 30), min(w - 36, (w + tw) // 2 + 30)
-                ly1 = y0 + i * (lh + 10)
-                ly2 = ly1 + lh + 4
-                bg_c = (255, 255, 255, 245) if i == 0 else cfg_estilo["outline"]
-                fg_c = (16, 18, 24, 255) if i == 0 else (255, 255, 255, 255)
-                draw.rounded_rectangle([bx1 + 6, ly1 + 8, bx2 + 6, ly2 + 8], radius=16, fill=(0, 0, 0, 120))
-                draw.rounded_rectangle([bx1, ly1, bx2, ly2], radius=16, fill=bg_c)
-                draw.text(((w - tw) // 2, ly1 + 10), ln, font=font, fill=fg_c)
+            # PRO 2 — Glassmorphism Real Cyan (tercio superior)
+            alto_g = 110 + len(lineas[:3]) * 78
+            img = _dibujar_glass_panel(img, 66, 468, w - 66, 468 + alto_g, badge_din, cfg_estilo["outline"], lineas, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], cfg_estilo["glow"])
 
         elif layout_id == 2:
-            # 3. Tarjeta Editorial Glass (panel translúcido moderno + barra lateral de acento)
-            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=840, start_fs=74)
-            lh = int(fs * 1.28)
-            max_tw = max((draw.textbbox((0, 0), ln, font=font)[2] - draw.textbbox((0, 0), ln, font=font)[0] for ln in lineas), default=400)
-            pad_x, pad_y = 54, 28
-            bx1 = max(50, (w - max_tw) // 2 - pad_x)
-            bx2 = min(w - 50, (w + max_tw) // 2 + pad_x)
-            by1 = 485
-            by2 = by1 + len(lineas) * lh + pad_y * 2 - 8
-            draw.rounded_rectangle([bx1 + 8, by1 + 12, bx2 + 8, by2 + 12], radius=24, fill=(0, 0, 0, 130))
-            draw.rounded_rectangle([bx1, by1, bx2, by2], radius=24, fill=(14, 18, 28, 205), outline=(255, 255, 255, 55), width=2)
-            draw.rounded_rectangle([bx1 + 14, by1 + 20, bx1 + 28, by2 - 20], radius=7, fill=cfg_estilo["outline"])
-            for i, ln in enumerate(lineas):
-                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
-                draw.text((bx1 + 50, by1 + pad_y + i * lh), ln, font=font, fill=col)
+            # PRO 3 — Póster Cine Fuego (Bebas Neue gigante en tercio inferior)
+            img = Image.alpha_composite(img, _gradiente_vertical(980, h, 240, invertido=True))
+            fsub, _, twsub = _ajustar_linea("Poppins-SemiBold.ttf", badge_din + "  •  MIRA EL FINAL", max_w=880, start_fs=36, min_fs=26)
+            img = _dibujar_texto_gradiente(img, ((w - twsub) // 2, 1130), badge_din + "  •  MIRA EL FINAL", fsub, (255, 215, 160), (255, 165, 95), shadow_a=180)
+            y_cur = 1180
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, twl = _ajustar_linea("BebasNeue-Regular.ttf", ln, max_w=940, start_fs=(148 if is_hi else 132), min_fs=72)
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=24)
+                else:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 255, 255), (218, 224, 235), glow_rgba=(255, 255, 255, 45), glow_r=12)
+                y_cur += int(fsl * 0.90)
 
         elif layout_id == 3:
-            # 4. Titular Inferior sobre Degradado (tercio inferior zona 1:1 + pill temático)
-            img = Image.alpha_composite(img, _gradiente_vertical(1020, h, 220, invertido=True))
-            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=920, start_fs=88)
-            lh = int(fs * 1.20)
-            f_pill = _resolver_fuente("segoeuib.ttf", 30)
-            ptw = draw.textbbox((0, 0), badge_din, font=f_pill)[2]
-            y_base = 1230
-            draw.rounded_rectangle([(w - ptw) // 2 - 24, y_base - 62, (w + ptw) // 2 + 24, y_base - 14], radius=12, fill=cfg_estilo["outline"])
-            draw.text(((w - ptw) // 2, y_base - 55), badge_din, font=f_pill, fill=(10, 20, 12, 255))
-            for i, ln in enumerate(lineas):
-                bb = draw.textbbox((0, 0), ln, font=font)
-                tw = bb[2] - bb[0]
-                tx = (w - tw) // 2
-                ty = y_base + i * lh
-                draw.text((tx + 5, ty + 7), ln, font=font, fill=(0, 0, 0, 220))
-                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
-                draw.text((tx, ty), ln, font=font, fill=col, stroke_width=5, stroke_fill=(0, 0, 0, 240))
+            # PRO 4 — Glassmorphism Real Coral (tercio inferior zona 1:1 para alternar ritmo)
+            alto_g = 110 + len(lineas[:3]) * 78
+            by1_low = max(1120, 1445 - alto_g)
+            img = _dibujar_glass_panel(img, 66, by1_low, w - 66, by1_low + alto_g, badge_din, cfg_estilo["outline"], lineas, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], cfg_estilo["glow"])
 
         else:
-            # 5. Cine / Streaming Dinámico (degradado superior cinematográfico + badge contextual)
-            img = Image.alpha_composite(img, _gradiente_vertical(0, 960, 235, invertido=False))
-            f_bdg = _resolver_fuente("segoeuib.ttf", 32)
-            btw = draw.textbbox((0, 0), badge_din, font=f_bdg)[2]
-            draw.rounded_rectangle([68, 455, 68 + btw + 44, 508], radius=10, fill=cfg_estilo["outline"])
-            draw.text((90, 463), badge_din, font=f_bdg, fill=(255, 255, 255, 255))
-            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=930, start_fs=84)
-            lh = int(fs * 1.22)
-            for i, ln in enumerate(lineas):
-                ty = 528 + i * lh
-                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
-                draw.text((74, ty + 6), ln, font=font, fill=(0, 0, 0, 210))
-                draw.text((70, ty), ln, font=font, fill=col, stroke_width=4, stroke_fill=(0, 0, 0, 220))
+            # PRO 5 — Cine Esmeralda / Neón (Bebas Neue gigante arriba + glow verde esmeralda)
+            img = Image.alpha_composite(img, _gradiente_vertical(0, 940, 230, invertido=False))
+            fsub, _, twsub = _ajustar_linea("Poppins-SemiBold.ttf", kicker_din, max_w=880, start_fs=28, min_fs=22)
+            img = _dibujar_texto_gradiente(img, ((w - twsub) // 2, 458), kicker_din, fsub, (185, 255, 200), (75, 235, 140), shadow_a=170)
+            y_cur = 502
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, twl = _ajustar_linea("BebasNeue-Regular.ttf", ln, max_w=940, start_fs=(146 if is_hi else 130), min_fs=72)
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=22)
+                else:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 255, 255), (220, 235, 225), glow_rgba=(255, 255, 255, 45), glow_r=12)
+                y_cur += int(fsl * 0.90)
 
-        final_img = Image.alpha_composite(img, overlay).convert("RGB")
-        final_img.save(cover_jpg, "JPEG", quality=random.randint(91, 96), optimize=True)
-        print(f"  Portada V3.1 [{cfg_estilo['name']} | layout={layout_id}] generada (t={t_captura:.2f}s): {os.path.basename(cover_jpg)}")
+        final_img = img.convert("RGB")
+        final_img.save(cover_jpg, "JPEG", quality=random.randint(92, 96), optimize=True)
+        print(f"  Portada V3.2 Studio [{cfg_estilo['name']} | layout={layout_id}] generada (t={t_captura:.2f}s): {os.path.basename(cover_jpg)}")
         return cover_jpg
     except Exception as e:
         print(f"  Aviso generando miniatura: {e}")
