@@ -588,16 +588,30 @@ def aplicar_placa_marca(video_path, modo_marca="auto", badge_text=None):
 
 def cazar_mejor_fotograma(video_path, dur, min_t=1.0):
     """
-    FRAME HUNTER PARALELO: Escanea 4 fotogramas candidatos simultáneamente en paralelo
-    usando los múltiples núcleos de CPU y selecciona el de mayor nitidez y riqueza de color.
+    FRAME HUNTER V3.1 PARALELO: Escanea 6 fotogramas candidatos en paralelo,
+    preserva proporción (sin deformar horizontales) y pondera nitidez + color
+    en el centro 1:1 (donde van los rostros/acción), descartando frames oscuros o planos.
     """
     import concurrent.futures
     from PIL import ImageFilter, ImageStat
 
-    t_min = max(min_t, min(2.0, dur * 0.10))
-    t_max = min(max(4.0, dur * 0.60), max(t_min + 1.0, dur - 4.0))
-    paso = (t_max - t_min) / 3.0 if t_max > t_min else 0.5
-    candidatos = [round(t_min + i * paso, 2) for i in range(4)]
+    dur_f = max(2.0, float(dur or 15.0))
+    t_min = max(min_t, min(2.0, dur_f * 0.10))
+    t_max = min(max(4.5, dur_f * 0.72), max(t_min + 1.0, dur_f - 2.5))
+    paso = (t_max - t_min) / 5.0 if t_max > t_min else 0.4
+    candidatos = [round(t_min + i * paso, 2) for i in range(6)]
+
+    def _score_region(im_reg):
+        stat = ImageStat.Stat(im_reg)
+        brillo = sum(stat.mean[:3]) / 3.0
+        color_score = sum(stat.stddev[:3]) / 3.0
+        if brillo < 32 or brillo > 232 or color_score < 12:
+            factor_brillo = 0.12
+        else:
+            factor_brillo = 1.0 - (abs(brillo - 128) / 128.0) * 0.30
+        edges = im_reg.filter(ImageFilter.FIND_EDGES)
+        edge_score = sum(ImageStat.Stat(edges).mean[:3]) / 3.0
+        return (color_score * 1.4 + edge_score * 2.6) * factor_brillo
 
     def _evaluar_frame(t):
         tmp_frame = tempfile.NamedTemporaryFile(suffix=".jpg", delete=False)
@@ -608,25 +622,18 @@ def cazar_mejor_fotograma(video_path, dur, min_t=1.0):
                 AUTO_REEL.FFMPEG, "-y",
                 "-ss", str(t),
                 "-i", video_path,
+                "-vf", "scale=360:640:force_original_aspect_ratio=increase,crop=360:640",
                 "-vframes", "1",
-                "-s", "360x640",
-                "-q:v", "3",
+                "-q:v", "4",
                 tmp_frame.name
             ]
             AUTO_REEL.run(cmd, timeout=10)
             if os.path.exists(tmp_frame.name) and os.path.getsize(tmp_frame.name) > 1000:
                 with Image.open(tmp_frame.name) as im:
-                    stat = ImageStat.Stat(im)
-                    brillo = sum(stat.mean) / 3.0
-                    if brillo < 35 or brillo > 230:
-                        factor_brillo = 0.15
-                    else:
-                        factor_brillo = 1.0 - (abs(brillo - 128) / 128.0) * 0.35
-                    color_score = sum(stat.stddev) / 3.0
-                    edges = im.filter(ImageFilter.FIND_EDGES)
-                    edge_stat = ImageStat.Stat(edges)
-                    edge_score = sum(edge_stat.mean) / 3.0
-                    puntaje = (color_score * 1.5 + edge_score * 2.5) * factor_brillo
+                    im_rgb = im.convert("RGB")
+                    # Ponderar 65% centro 1:1 (rostros/sujeto) + 35% escena completa
+                    centro = im_rgb.crop((0, 140, 360, 500))
+                    puntaje = _score_region(centro) * 0.65 + _score_region(im_rgb) * 0.35
         except Exception:
             pass
         finally:
@@ -637,7 +644,7 @@ def cazar_mejor_fotograma(video_path, dur, min_t=1.0):
                     pass
         return (puntaje, t)
 
-    mejor_t = 3.5
+    mejor_t = min(3.5, max(1.0, dur_f * 0.3))
     mejor_puntaje = -1.0
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         for puntaje, t in pool.map(_evaluar_frame, candidatos):
@@ -645,7 +652,7 @@ def cazar_mejor_fotograma(video_path, dur, min_t=1.0):
                 mejor_puntaje = puntaje
                 mejor_t = t
 
-    print(f"  🎯 Frame Hunter Paralelo seleccionó t={mejor_t:.2f}s (puntaje: {mejor_puntaje:.1f})")
+    print(f"  🎯 Frame Hunter V3.1 (6 frames) seleccionó t={mejor_t:.2f}s (puntaje: {mejor_puntaje:.1f})")
     return mejor_t
 
 
@@ -654,44 +661,49 @@ def cazar_mejor_fotograma(video_path, dur, min_t=1.0):
 # ============================================================
 ESTILOS_VIRALES = [
     {
-        "name": "Dorado Viral",
+        "name": "Minimalista Dorado",
+        "layout": 0,
         "font": "impact.ttf",
         "accent_hex": "#FFE600",
         "fill": (15, 15, 20, 215),
         "outline": (255, 215, 0, 255),
-        "accent": (255, 230, 40, 255),
+        "accent": (255, 224, 45, 255),
     },
     {
-        "name": "Cyber Cyan",
-        "font": "trebucbd.ttf",
-        "accent_hex": "#00F0FF",
-        "fill": (10, 20, 35, 215),
-        "outline": (0, 235, 255, 255),
-        "accent": (0, 240, 255, 255),
-    },
-    {
-        "name": "Lima Neon",
+        "name": "Resaltado Coral",
+        "layout": 1,
         "font": "arialbd.ttf",
-        "accent_hex": "#39FF14",
-        "fill": (5, 25, 15, 215),
-        "outline": (57, 255, 20, 255),
-        "accent": (57, 255, 20, 255),
+        "accent_hex": "#FF3A52",
+        "fill": (28, 12, 16, 235),
+        "outline": (255, 58, 82, 255),
+        "accent": (255, 58, 82, 255),
     },
     {
-        "name": "Fuego Coral",
-        "font": "impact.ttf",
-        "accent_hex": "#FF5252",
-        "fill": (28, 12, 12, 215),
-        "outline": (255, 82, 82, 255),
-        "accent": (255, 82, 82, 255),
-    },
-    {
-        "name": "Magenta Neon",
+        "name": "Editorial Glass Cyan",
+        "layout": 2,
         "font": "segoeuib.ttf",
-        "accent_hex": "#D946EF",
-        "fill": (25, 10, 35, 215),
-        "outline": (217, 70, 239, 255),
-        "accent": (255, 0, 127, 255),
+        "accent_hex": "#00EBFF",
+        "fill": (14, 18, 28, 205),
+        "outline": (0, 235, 255, 255),
+        "accent": (120, 245, 255, 255),
+    },
+    {
+        "name": "Inferior Degradado Lima",
+        "layout": 3,
+        "font": "impact.ttf",
+        "accent_hex": "#39FF14",
+        "fill": (10, 22, 14, 225),
+        "outline": (57, 255, 20, 255),
+        "accent": (180, 255, 120, 255),
+    },
+    {
+        "name": "Cine Streaming",
+        "layout": 4,
+        "font": "trebucbd.ttf",
+        "accent_hex": "#EB1E46",
+        "fill": (18, 12, 24, 235),
+        "outline": (235, 30, 70, 255),
+        "accent": (255, 215, 60, 255),
     },
 ]
 
@@ -744,18 +756,22 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
         return None
 
     try:
-        img = Image.open(cover_jpg).convert("RGBA")
+        from PIL import ImageEnhance
+        img_rgb = Image.open(cover_jpg).convert("RGB")
+        # Micro-contraste (+8%) y nitidez (+12%) profesional sobre el fotograma capturado
+        img_rgb = ImageEnhance.Contrast(img_rgb).enhance(1.08)
+        img_rgb = ImageEnhance.Sharpness(img_rgb).enhance(1.12)
+        img = img_rgb.convert("RGBA")
         w, h = img.size
-        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(overlay)
 
-        # 1. Resolver tema y fuente rotativa coordinada
+        # 1. Resolver estilo y layout rotativo (5 diseños distintos que rotan en TODAS las cuentas)
         if estilo_rotativo and isinstance(estilo_rotativo, dict):
             cfg_estilo = {
                 "fill": tuple(estilo_rotativo.get("fill", (15, 15, 20, 215))),
                 "outline": tuple(estilo_rotativo.get("outline", (255, 215, 0, 255))),
-                "accent": tuple(estilo_rotativo.get("accent", (255, 230, 40, 255))),
+                "accent": tuple(estilo_rotativo.get("accent", (255, 224, 45, 255))),
                 "name": estilo_rotativo.get("name", "Viral"),
+                "layout": int(estilo_rotativo.get("layout", estilo_idx % 5)),
             }
             font_file = estilo_rotativo.get("font") or "arialbd.ttf"
         else:
@@ -763,103 +779,151 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
             cfg_estilo = estilo_sel
             font_file = estilo_sel.get("font") or "arialbd.ttf"
 
-        font_path = os.path.join(ASSETS_DIR, font_file)
-        if not os.path.exists(font_path) and os.name == "nt":
-            p_win = os.path.join(r"C:\Windows\Fonts", font_file)
-            if os.path.exists(p_win):
-                font_path = p_win
-        if not os.path.exists(font_path):
-            font_path = os.path.join(ASSETS_DIR, "arialbd.ttf")
+        layout_id = int(cfg_estilo.get("layout", estilo_idx % 5)) % 5
 
-        lineas = [l.strip() for l in hook_txt.split("|") if l.strip()]
+        def _resolver_fuente(fname, size):
+            candidatos_f = [os.path.join(ASSETS_DIR, fname)]
+            if os.name == "nt":
+                candidatos_f.append(os.path.join(r"C:\Windows\Fonts", fname))
+            candidatos_f.extend([
+                os.path.join(ASSETS_DIR, "arialbd.ttf"),
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            ])
+            for fp in candidatos_f:
+                if os.path.exists(fp):
+                    try:
+                        return ImageFont.truetype(fp, size)
+                    except Exception:
+                        continue
+            return ImageFont.load_default()
+
+        def _ajustar_fuente(draw_obj, fname, lns, max_w=920, start_fs=88, min_fs=46):
+            fs_cur = start_fs
+            f_cur = _resolver_fuente(fname, fs_cur)
+            while fs_cur >= min_fs:
+                f_cur = _resolver_fuente(fname, fs_cur)
+                tw_m = max((draw_obj.textbbox((0, 0), ln, font=f_cur)[2] - draw_obj.textbbox((0, 0), ln, font=f_cur)[0] for ln in lns), default=0)
+                if tw_m <= max_w:
+                    break
+                fs_cur -= 2
+            return f_cur, fs_cur
+
+        def _gradiente_vertical(y_ini, y_fin, max_alpha, invertido=False):
+            grad = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            gd = ImageDraw.Draw(grad)
+            span = max(1, y_fin - y_ini)
+            for y in range(y_ini, y_fin):
+                t = (y - y_ini) / span
+                a = int(max_alpha * ((t ** 1.35) if invertido else ((1.0 - t) ** 1.55)))
+                gd.line([(0, y), (w, y)], fill=(8, 10, 18, a))
+            return grad
+
+        lineas = [l.strip() for l in (hook_txt or "").split("|") if l.strip()]
         if not lineas:
             lineas = ["NUEVA HISTORIA"]
 
-        # Auto-escala dinámica: fuente grande (78px) para máxima legibilidad en móviles
-        fs = 78
-        font = None
-        max_tw = 0
-        while fs >= 46:
-            try:
-                font = ImageFont.truetype(font_path, fs)
-            except Exception:
-                font = ImageFont.load_default()
-                break
-            max_tw = max((draw.textbbox((0, 0), ln, font=font)[2] - draw.textbbox((0, 0), ln, font=font)[0] for ln in lineas), default=0)
-            if max_tw <= 900 or fs <= 46:
-                break
-            fs -= 2
+        # Etiqueta dinámica contextual para layouts con badge (sin repetir siempre el mismo texto)
+        hook_up = " ".join(lineas).upper()
+        if "PARTE" in hook_up or "CAPÍTULO" in hook_up or "CAPITULO" in hook_up:
+            badge_din = "NUEVO EPISODIO"
+        elif any(k in hook_up for k in ("SECRET", "NADIE", "INCREÍBLE", "INCREIBLE", "DESCUBRI", "VERDAD")):
+            badge_din = "NO LO CREERÁS"
+        elif any(k in hook_up for k in ("FINAL", "PAGÓ", "PAGO", "VENGANZA", "TRAICI")):
+            badge_din = "GIRO INESPERADO"
+        else:
+            badge_din = random.choice(["HISTORIA VIRAL", "NO LO CREERÁS", "MIRA EL FINAL", "SERIE VIRAL"])
 
-        # Ubicación estratégica: Tercio superior de la zona 1:1 de Instagram (zona 1:1 va de y=420 a 1500)
-        line_h = int(fs * 1.3)
-        total_h = len(lineas) * line_h
-        y_start = 500
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
 
-        # Identidad visual de portada por cuenta
-        if cuenta_id == "frutnovelas776":
-            # 1. @frutnovelas776: Tarjeta redonda dorada brillante
-            pad_x, pad_y = 55, 25
-            box_x1 = max(30, (w - max_tw) // 2 - pad_x)
-            box_x2 = min(w - 30, (w + max_tw) // 2 + pad_x)
-            box_y1 = y_start - pad_y
-            box_y2 = y_start + total_h + pad_y - 10
-            draw.rounded_rectangle([box_x1, box_y1, box_x2, box_y2], radius=24, fill=(15, 15, 20, 225), outline=(255, 215, 0, 255), width=5)
+        if layout_id == 0:
+            # 1. Minimalista Cinematográfico (sin caja + degradado superior + sombra profunda)
+            img = Image.alpha_composite(img, _gradiente_vertical(0, 860, 195, invertido=False))
+            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=940, start_fs=92)
+            lh = int(fs * 1.22)
+            y0 = 490
             for i, ln in enumerate(lineas):
                 bb = draw.textbbox((0, 0), ln, font=font)
                 tw = bb[2] - bb[0]
                 tx = (w - tw) // 2
-                ty = y_start + i * line_h
-                color_txt = (255, 255, 255, 255) if i == 0 else (255, 225, 30, 255)
-                draw.text((tx, ty), ln, font=font, fill=color_txt, stroke_width=6, stroke_fill=(0, 0, 0, 255))
+                ty = y0 + i * lh
+                draw.text((tx + 6, ty + 8), ln, font=font, fill=(0, 0, 0, 210))
+                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
+                draw.text((tx, ty), ln, font=font, fill=col, stroke_width=6, stroke_fill=(0, 0, 0, 240))
+            draw.rounded_rectangle([w // 2 - 120, y0 + len(lineas) * lh + 14, w // 2 + 120, y0 + len(lineas) * lh + 22], radius=4, fill=cfg_estilo["accent"])
 
-        elif cuenta_id in ("novelas_frutosass", "novelas_frutuossass"):
-            # 2. @novelas_frutuossass: Resaltado Cyan Dinámico (cero espacios vacíos a los lados)
+        elif layout_id == 1:
+            # 2. Resaltado Nativo por Línea (cápsulas limpias ajustadas a cada frase + sombra)
+            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=880, start_fs=78)
+            lh = int(fs * 1.32)
+            y0 = 495
             for i, ln in enumerate(lineas):
                 bb = draw.textbbox((0, 0), ln, font=font)
                 tw = bb[2] - bb[0]
-                bx1 = (w - tw) // 2 - 25
-                bx2 = (w + tw) // 2 + 25
-                ly1 = y_start + i * (line_h + 12)
-                ly2 = ly1 + line_h + 6
-                fill_c = (10, 20, 32, 235) if i == 0 else (0, 220, 245, 255)
-                out_c = (0, 240, 255, 255) if i == 0 else (0, 180, 220, 255)
-                txt_c = (255, 255, 255, 255) if i == 0 else (5, 15, 25, 255)
-                draw.rounded_rectangle([bx1, ly1, bx2, ly2], radius=14, fill=fill_c, outline=out_c, width=3)
-                draw.text(((w - tw) // 2, ly1 + 6), ln, font=font, fill=txt_c)
+                bx1, bx2 = max(36, (w - tw) // 2 - 30), min(w - 36, (w + tw) // 2 + 30)
+                ly1 = y0 + i * (lh + 10)
+                ly2 = ly1 + lh + 4
+                bg_c = (255, 255, 255, 245) if i == 0 else cfg_estilo["outline"]
+                fg_c = (16, 18, 24, 255) if i == 0 else (255, 255, 255, 255)
+                draw.rounded_rectangle([bx1 + 6, ly1 + 8, bx2 + 6, ly2 + 8], radius=16, fill=(0, 0, 0, 120))
+                draw.rounded_rectangle([bx1, ly1, bx2, ly2], radius=16, fill=bg_c)
+                draw.text(((w - tw) // 2, ly1 + 10), ln, font=font, fill=fg_c)
 
-        elif cuenta_id == "novel_asanimadas":
-            # 3. @novel_asanimadas: Barra superior completa tipo titular de cine/streaming con badge rojo
-            bar_cov_h = 320
-            draw.rectangle([0, 0, w, bar_cov_h], fill=(12, 14, 18, 255))
-            draw.line([0, bar_cov_h, w, bar_cov_h], fill=(255, 0, 90, 255), width=6)
-            draw.rounded_rectangle([50, 35, 320, 85], radius=10, fill=(235, 25, 55, 255))
-            f_bdg = ImageFont.truetype(os.path.join(ASSETS_DIR, "segoeuib.ttf"), 30)
-            draw.text((70, 44), 'SERIE ANIMADA', font=f_bdg, fill=(255, 255, 255, 255))
-            fs_c = 64 if max_tw <= 900 else 52
-            f_cine = ImageFont.truetype(os.path.join(ASSETS_DIR, "impact.ttf"), fs_c)
+        elif layout_id == 2:
+            # 3. Tarjeta Editorial Glass (panel translúcido moderno + barra lateral de acento)
+            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=840, start_fs=74)
+            lh = int(fs * 1.28)
+            max_tw = max((draw.textbbox((0, 0), ln, font=font)[2] - draw.textbbox((0, 0), ln, font=font)[0] for ln in lineas), default=400)
+            pad_x, pad_y = 54, 28
+            bx1 = max(50, (w - max_tw) // 2 - pad_x)
+            bx2 = min(w - 50, (w + max_tw) // 2 + pad_x)
+            by1 = 485
+            by2 = by1 + len(lineas) * lh + pad_y * 2 - 8
+            draw.rounded_rectangle([bx1 + 8, by1 + 12, bx2 + 8, by2 + 12], radius=24, fill=(0, 0, 0, 130))
+            draw.rounded_rectangle([bx1, by1, bx2, by2], radius=24, fill=(14, 18, 28, 205), outline=(255, 255, 255, 55), width=2)
+            draw.rounded_rectangle([bx1 + 14, by1 + 20, bx1 + 28, by2 - 20], radius=7, fill=cfg_estilo["outline"])
             for i, ln in enumerate(lineas):
-                color_txt = (255, 255, 255, 255) if i == 0 else (255, 225, 30, 255)
-                draw.text((50, 115 + i * (fs_c + 18)), ln, font=f_cine, fill=color_txt)
+                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
+                draw.text((bx1 + 50, by1 + pad_y + i * lh), ln, font=font, fill=col)
+
+        elif layout_id == 3:
+            # 4. Titular Inferior sobre Degradado (tercio inferior zona 1:1 + pill temático)
+            img = Image.alpha_composite(img, _gradiente_vertical(1020, h, 220, invertido=True))
+            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=920, start_fs=88)
+            lh = int(fs * 1.20)
+            f_pill = _resolver_fuente("segoeuib.ttf", 30)
+            ptw = draw.textbbox((0, 0), badge_din, font=f_pill)[2]
+            y_base = 1230
+            draw.rounded_rectangle([(w - ptw) // 2 - 24, y_base - 62, (w + ptw) // 2 + 24, y_base - 14], radius=12, fill=cfg_estilo["outline"])
+            draw.text(((w - ptw) // 2, y_base - 55), badge_din, font=f_pill, fill=(10, 20, 12, 255))
+            for i, ln in enumerate(lineas):
+                bb = draw.textbbox((0, 0), ln, font=font)
+                tw = bb[2] - bb[0]
+                tx = (w - tw) // 2
+                ty = y_base + i * lh
+                draw.text((tx + 5, ty + 7), ln, font=font, fill=(0, 0, 0, 220))
+                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
+                draw.text((tx, ty), ln, font=font, fill=col, stroke_width=5, stroke_fill=(0, 0, 0, 240))
 
         else:
-            # Fallback rotativo estándar
-            pad_x, pad_y = 55, 25
-            box_x1 = max(30, (w - max_tw) // 2 - pad_x)
-            box_x2 = min(w - 30, (w + max_tw) // 2 + pad_x)
-            box_y1 = y_start - pad_y
-            box_y2 = y_start + total_h + pad_y - 10
-            draw.rounded_rectangle([box_x1, box_y1, box_x2, box_y2], radius=22, fill=cfg_estilo["fill"], outline=cfg_estilo["outline"], width=5)
+            # 5. Cine / Streaming Dinámico (degradado superior cinematográfico + badge contextual)
+            img = Image.alpha_composite(img, _gradiente_vertical(0, 960, 235, invertido=False))
+            f_bdg = _resolver_fuente("segoeuib.ttf", 32)
+            btw = draw.textbbox((0, 0), badge_din, font=f_bdg)[2]
+            draw.rounded_rectangle([68, 455, 68 + btw + 44, 508], radius=10, fill=cfg_estilo["outline"])
+            draw.text((90, 463), badge_din, font=f_bdg, fill=(255, 255, 255, 255))
+            font, fs = _ajustar_fuente(draw, font_file, lineas, max_w=930, start_fs=84)
+            lh = int(fs * 1.22)
             for i, ln in enumerate(lineas):
-                bb = draw.textbbox((0, 0), ln, font=font)
-                tw = bb[2] - bb[0]
-                tx = (w - tw) // 2
-                ty = y_start + i * line_h
-                color_txt = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
-                draw.text((tx, ty), ln, font=font, fill=color_txt, stroke_width=7, stroke_fill=(0, 0, 0, 255))
+                ty = 528 + i * lh
+                col = (255, 255, 255, 255) if i == 0 else cfg_estilo["accent"]
+                draw.text((74, ty + 6), ln, font=font, fill=(0, 0, 0, 210))
+                draw.text((70, ty), ln, font=font, fill=col, stroke_width=4, stroke_fill=(0, 0, 0, 220))
 
         final_img = Image.alpha_composite(img, overlay).convert("RGB")
         final_img.save(cover_jpg, "JPEG", quality=random.randint(91, 96), optimize=True)
-        print(f"  Portada estilo {cfg_estilo['name']} generada (t={t_captura:.2f}s): {os.path.basename(cover_jpg)}")
+        print(f"  Portada V3.1 [{cfg_estilo['name']} | layout={layout_id}] generada (t={t_captura:.2f}s): {os.path.basename(cover_jpg)}")
         return cover_jpg
     except Exception as e:
         print(f"  Aviso generando miniatura: {e}")
@@ -2653,14 +2717,14 @@ def main():
 
             import html as _html_tg
             hook_clean = str(info.get("hook") or "").replace("|", " ").strip()
-            hook_esc = _html_tg.escape(hook_clean)
             copy_full = str(info.get("caption_ig") or "").strip()
-            copy_esc = _html_tg.escape(copy_full)
 
             if hook_clean and not copy_full.lower().startswith(hook_clean.lower()):
-                caption_entrega = f"<b>{hook_esc}</b>\n\n{copy_esc}"
+                texto_plano = f"{hook_clean}\n\n{copy_full}".strip()
             else:
-                caption_entrega = copy_esc or f"<b>{hook_esc}</b>"
+                texto_plano = copy_full or hook_clean
+            # Envolver en <code> para copiar todo en 1 toque sin hashtags azules ni encabezados extra
+            caption_entrega = f"<code>{_html_tg.escape(texto_plano)}</code>"
             print(f"  📦 MODO SOLO ENTREGA: Enviando video HD + título + descripción + hashtags a Telegram ({chat_id_tg})...")
             ok_tg = enviar_video_telegram(
                 chat_id_tg, out_path, caption=caption_entrega,
