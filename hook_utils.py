@@ -486,12 +486,12 @@ def generar_copy_reel_con_gemini(raw_desc, hook="", cuenta_id="", hashtags_base=
             "generationConfig": {"temperature": 0.4, "maxOutputTokens": 600}
         }
         headers = {"Content-Type": "application/json"}
-        modelos = ["gemini-2.5-flash-lite", "gemini-flash-latest"]
+        modelos = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"]
         for mod in modelos:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{mod}:generateContent?key={key}"
             try:
                 req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="POST")
-                with urllib.request.urlopen(req, timeout=6) as resp:
+                with urllib.request.urlopen(req, timeout=12) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                     parts = data["candidates"][0]["content"]["parts"]
                     text_parts = [p.get("text", "") for p in parts if not p.get("thought") and p.get("text")]
@@ -506,26 +506,37 @@ def generar_copy_reel_con_gemini(raw_desc, hook="", cuenta_id="", hashtags_base=
 
     # 3. Fallback inteligente si Gemini no está o falla
     if not cuerpo_copy:
+        def _cap_es(s):
+            s = (s or "").strip()
+            if not s:
+                return ""
+            if s[0] in ("¿", "¡") and len(s) > 1:
+                return s[0] + s[1].upper() + s[2:]
+            return s[0].upper() + s[1:]
+
         t_base = hook_limpio if hook_limpio else (texto or "Una historia impactante")
         if t_base.isupper():
-            palabras_t = t_base.lower().split()
-            if palabras_t:
-                palabras_t[0] = palabras_t[0].capitalize()
-                titulo = " ".join(palabras_t).rstrip(".")
-            else:
-                titulo = "Una historia impactante"
+            titulo = _cap_es(t_base.lower()).rstrip(".")
         else:
-            titulo = t_base.strip().rstrip(".")
+            titulo = _cap_es(t_base).rstrip(".")
 
         es_biblia = any(k in (cuenta_id or "").lower() for k in ["biblia", "cristian", "dios", "fe", "reflexion"])
         if es_biblia:
             cuerpo_copy = f"✨ Reflexión: {titulo}.\n\n¿Qué enseñanza deja esta palabra en tu corazón hoy? Déjanos tu Amén en los comentarios 🙏👇"
         else:
-            desc_limpia = (texto or "").strip()
-            if desc_limpia and desc_limpia.lower() != titulo.lower():
-                cuerpo_copy = desc_limpia
+            desc_limpia = _cap_es(texto) if texto else ""
+            cierres = [
+                "Mira hasta el final porque el giro nadie lo vio venir 👀 ¿Tú qué habrías hecho?",
+                "El final cambia toda la historia 😱 Cuéntame tu opinión en los comentarios 👇",
+                "Nadie esperaba lo que pasó después 🔥 ¿Crees que actuó bien o se pasó?",
+                "Quédate hasta el último segundo 👀 ¿De qué lado estás tú?",
+                "Esta historia se salió de control en segundos 😳 ¿Qué opinas del final?",
+            ]
+            cierre = random.choice(cierres)
+            if desc_limpia and len(desc_limpia) >= 45 and desc_limpia.lower() != titulo.lower():
+                cuerpo_copy = f"{desc_limpia}\n\n{cierre}"
             else:
-                cuerpo_copy = titulo
+                cuerpo_copy = f"{titulo}.\n\n{cierre}"
 
     return f"{cuerpo_copy}\n\n{tags_str}".strip()
 
