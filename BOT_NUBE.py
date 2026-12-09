@@ -720,6 +720,66 @@ ESTILOS_VIRALES = [
         "grad_bot": (20, 215, 115),
         "glow": (35, 235, 120, 115),
     },
+    {
+        "name": "Violeta Luxury Pro",
+        "layout": 5,
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#C864FF",
+        "fill": (18, 8, 28, 220),
+        "outline": (215, 105, 255, 255),
+        "accent": (240, 175, 255, 255),
+        "grad_top": (240, 175, 255),
+        "grad_bot": (168, 55, 255),
+        "glow": (190, 75, 255, 135),
+    },
+    {
+        "name": "Editorial Blanco Pro",
+        "layout": 6,
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#F8DC91",
+        "fill": (14, 14, 18, 220),
+        "outline": (248, 220, 145, 250),
+        "accent": (255, 235, 175, 255),
+        "grad_top": (255, 255, 255),
+        "grad_bot": (215, 220, 232),
+        "glow": (255, 235, 175, 70),
+    },
+    {
+        "name": "Glassmorphism Ambar Pro",
+        "layout": 7,
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#FFC637",
+        "fill": (26, 18, 10, 150),
+        "outline": (255, 198, 55, 240),
+        "accent": (255, 242, 165, 255),
+        "grad_top": (255, 242, 165),
+        "grad_bot": (242, 160, 25),
+        "glow": (255, 188, 45, 115),
+    },
+    {
+        "name": "Thriller Azul Pro",
+        "layout": 8,
+        "font": "BebasNeue-Regular.ttf",
+        "accent_hex": "#239BFF",
+        "fill": (6, 12, 26, 230),
+        "outline": (35, 155, 255, 245),
+        "accent": (150, 235, 255, 255),
+        "grad_top": (150, 235, 255),
+        "grad_bot": (25, 125, 255),
+        "glow": (35, 155, 255, 145),
+    },
+    {
+        "name": "Serie Carmesi Pro",
+        "layout": 9,
+        "font": "Poppins-ExtraBold.ttf",
+        "accent_hex": "#EB1430",
+        "fill": (16, 8, 12, 235),
+        "outline": (235, 20, 48, 255),
+        "accent": (255, 115, 125, 255),
+        "grad_top": (255, 115, 125),
+        "grad_bot": (232, 18, 52),
+        "glow": (245, 30, 65, 135),
+    },
 ]
 
 
@@ -790,10 +850,11 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
         vig = vig.resize((w, h), Image.Resampling.BILINEAR)
         img = Image.composite(img_rgb, Image.new("RGB", (w, h), (6, 8, 14)), vig).convert("RGBA")
 
-        # 1. Resolver estilo y layout rotativo V3.2 Studio (5 diseños pro que rotan en TODAS las cuentas)
-        base_sel = ESTILOS_VIRALES[estilo_idx % len(ESTILOS_VIRALES)]
+        # 1. Resolver estilo y layout rotativo V3.2 Studio (10 diseños pro que rotan en TODAS las cuentas)
+        n_estilos = len(ESTILOS_VIRALES)
+        base_sel = ESTILOS_VIRALES[estilo_idx % n_estilos]
         if estilo_rotativo and isinstance(estilo_rotativo, dict):
-            layout_id = int(estilo_rotativo.get("layout", estilo_idx % len(ESTILOS_VIRALES))) % 5
+            layout_id = int(estilo_rotativo.get("layout", estilo_idx % n_estilos)) % n_estilos
             ref_sel = ESTILOS_VIRALES[layout_id]
             cfg_estilo = {
                 "fill": tuple(estilo_rotativo.get("fill", ref_sel["fill"])),
@@ -808,7 +869,7 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
             font_file = estilo_rotativo.get("font") or ref_sel["font"]
         else:
             cfg_estilo = base_sel
-            layout_id = int(base_sel.get("layout", estilo_idx % 5)) % 5
+            layout_id = int(base_sel.get("layout", estilo_idx % n_estilos)) % n_estilos
             font_file = base_sel.get("font") or "Poppins-ExtraBold.ttf"
 
         def _resolver_fuente(fname, size):
@@ -979,7 +1040,7 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
             by1_low = max(1120, 1445 - alto_g)
             img = _dibujar_glass_panel(img, 66, by1_low, w - 66, by1_low + alto_g, badge_din, cfg_estilo["outline"], lineas, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], cfg_estilo["glow"])
 
-        else:
+        elif layout_id == 4:
             # PRO 5 — Cine Esmeralda / Neón (Bebas Neue gigante arriba + glow verde esmeralda)
             img = Image.alpha_composite(img, _gradiente_vertical(0, 940, 230, invertido=False))
             fsub, _, twsub = _ajustar_linea("Poppins-SemiBold.ttf", kicker_din, max_w=880, start_fs=28, min_fs=22)
@@ -993,6 +1054,111 @@ def generar_portada_reel(video_path, hook_txt, dur, estilo_idx=0, raw_video_path
                 else:
                     img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 255, 255), (220, 235, 225), glow_rgba=(255, 255, 255, 45), glow_r=12)
                 y_cur += int(fsl * 0.90)
+
+        elif layout_id == 5:
+            # PRO 6 — Violeta Neón Luxury (Superior, Poppins ExtraBold + Glow Púrpura + Barra Luz)
+            img = Image.alpha_composite(img, _gradiente_vertical(0, 920, 230, invertido=False))
+            fk6, _, ktw6 = _ajustar_linea("Poppins-SemiBold.ttf", kicker_din, max_w=860, start_fs=28, min_fs=22)
+            img = _dibujar_texto_gradiente(img, ((w - ktw6) // 2, 456), kicker_din, fk6, (230, 200, 255), (185, 115, 255), shadow_a=170)
+            y_cur = 500
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, twl = _ajustar_linea("Poppins-ExtraBold.ttf", ln, max_w=940, start_fs=(98 if is_hi else 86))
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=24)
+                else:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 255, 255), (228, 220, 245), glow_rgba=(220, 160, 255, 55), glow_r=14)
+                y_cur += int(fsl * 1.12)
+            bar6 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(bar6).rounded_rectangle([w // 2 - 140, y_cur + 14, w // 2 + 140, y_cur + 24], radius=5, fill=cfg_estilo["outline"])
+            img = Image.alpha_composite(img, bar6.filter(ImageFilter.GaussianBlur(10)))
+            img = Image.alpha_composite(img, bar6)
+
+        elif layout_id == 6:
+            # PRO 7 — Blanco Editorial / Magazine Pro (Inferior + Barra Vertical Champán-Oro)
+            img = Image.alpha_composite(img, _gradiente_vertical(980, h, 235, invertido=True))
+            y_start_7 = 1170
+            alto_7 = 56 + len(lineas[:3]) * 94
+            ov7 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(ov7).rounded_rectangle([84, y_start_7, 96, min(1445, y_start_7 + alto_7)], radius=6, fill=cfg_estilo["outline"])
+            img = Image.alpha_composite(img, ov7)
+            f7k, _, _ = _ajustar_linea("Poppins-SemiBold.ttf", kicker_din, max_w=800, start_fs=28, min_fs=22)
+            img = _dibujar_texto_gradiente(img, (124, y_start_7), kicker_din, f7k, (255, 232, 165), (225, 185, 95), shadow_a=160)
+            y_cur = y_start_7 + 42
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, _ = _ajustar_linea("Poppins-ExtraBold.ttf", ln, max_w=860, start_fs=(88 if is_hi else 80))
+                img = _dibujar_texto_gradiente(img, (124, y_cur), ln, fl, (255, 255, 255), (218, 224, 236), glow_rgba=(cfg_estilo["glow"] if is_hi else (255, 255, 255, 40)), glow_r=(18 if is_hi else 12))
+                y_cur += int(fsl * 1.10)
+
+        elif layout_id == 7:
+            # PRO 8 — Glassmorphism Ámbar / Oro Oscuro (Superior Centrado, Vidrio Cálido)
+            alto_g8 = 114 + len(lineas[:3]) * 78
+            bx1, by1, bx2, by2 = 72, 466, w - 72, 466 + alto_g8
+            patch8 = img.crop((bx1, by1, bx2, by2)).filter(ImageFilter.GaussianBlur(24))
+            frosted8 = Image.alpha_composite(patch8, Image.new("RGBA", patch8.size, (26, 18, 10, 150)))
+            rm8 = Image.new("L", patch8.size, 0)
+            ImageDraw.Draw(rm8).rounded_rectangle([0, 0, patch8.size[0] - 1, patch8.size[1] - 1], radius=36, fill=255)
+            sh8 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(sh8).rounded_rectangle([bx1, by1 + 14, bx2, by2 + 18], radius=36, fill=(0, 0, 0, 155))
+            img = Image.alpha_composite(img, sh8.filter(ImageFilter.GaussianBlur(20)))
+            img.paste(frosted8, (bx1, by1), rm8)
+            ov8 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            d8 = ImageDraw.Draw(ov8)
+            d8.rounded_rectangle([bx1, by1, bx2, by2], radius=36, outline=(255, 215, 120, 115), width=2)
+            d8.line([(bx1 + 50, by1 + 2), (bx2 - 50, by1 + 2)], fill=(255, 235, 175, 225), width=3)
+            f_tag8 = _resolver_fuente("Poppins-SemiBold.ttf", 24)
+            ttw8 = d8.textbbox((0, 0), badge_din, font=f_tag8)[2]
+            d8.rounded_rectangle([(w - ttw8) // 2 - 26, by1 + 24, (w + ttw8) // 2 + 26, by1 + 64], radius=20, fill=cfg_estilo["outline"])
+            d8.text(((w - ttw8) // 2, by1 + 29), badge_din, font=f_tag8, fill=(24, 16, 6, 255))
+            img = Image.alpha_composite(img, ov8)
+            y_cur = by1 + 82
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, twl = _ajustar_linea("Poppins-ExtraBold.ttf", ln, max_w=840, start_fs=(74 if is_hi else 68), min_fs=42)
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=18, shadow_a=125)
+                else:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 252, 242), (240, 228, 200), shadow_a=125)
+                y_cur += int(fsl * 1.14)
+
+        elif layout_id == 8:
+            # PRO 9 — Póster Azul Eléctrico / Thriller (Superior, Bebas Neue Ultra-Tall + Glow Frío)
+            img = Image.alpha_composite(img, _gradiente_vertical(0, 960, 235, invertido=False))
+            fk9, _, ktw9 = _ajustar_linea("Poppins-SemiBold.ttf", kicker_din, max_w=860, start_fs=28, min_fs=22)
+            img = _dibujar_texto_gradiente(img, ((w - ktw9) // 2, 454), kicker_din, fk9, (165, 225, 255), (70, 170, 255), shadow_a=170)
+            y_cur = 498
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, twl = _ajustar_linea("BebasNeue-Regular.ttf", ln, max_w=940, start_fs=(150 if is_hi else 132), min_fs=72)
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=26)
+                else:
+                    img = _dibujar_texto_gradiente(img, ((w - twl) // 2, y_cur), ln, fl, (255, 255, 255), (210, 228, 248), glow_rgba=(120, 205, 255, 55), glow_r=14)
+                y_cur += int(fsl * 0.90)
+
+        else:
+            # PRO 10 — Serie Original / Split Carmesí (Inferior Izquierda + Barra Roja Glow)
+            img = Image.alpha_composite(img, _gradiente_vertical(960, h, 245, invertido=True))
+            y_start_10 = 1155
+            alto_10 = 56 + len(lineas[:3]) * 96
+            bar10 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            ImageDraw.Draw(bar10).rounded_rectangle([78, y_start_10, 94, min(1445, y_start_10 + alto_10)], radius=8, fill=cfg_estilo["outline"])
+            img = Image.alpha_composite(img, bar10.filter(ImageFilter.GaussianBlur(12)))
+            img = Image.alpha_composite(img, bar10)
+            ov10 = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            f_n10 = _resolver_fuente("Poppins-SemiBold.ttf", 26)
+            ImageDraw.Draw(ov10).text((120, y_start_10 + 1), f"{badge_din}  •  MIRA EL FINAL", font=f_n10, fill=(255, 115, 130, 245))
+            img = Image.alpha_composite(img, ov10)
+            y_cur = y_start_10 + 44
+            for i, ln in enumerate(lineas[:3]):
+                is_hi = (i == len(lineas[:3]) - 1)
+                fl, fsl, _ = _ajustar_linea("Poppins-ExtraBold.ttf", ln, max_w=860, start_fs=(90 if is_hi else 80))
+                if is_hi:
+                    img = _dibujar_texto_gradiente(img, (118, y_cur), ln, fl, cfg_estilo["grad_top"], cfg_estilo["grad_bot"], glow_rgba=cfg_estilo["glow"], glow_r=22)
+                else:
+                    img = _dibujar_texto_gradiente(img, (118, y_cur), ln, fl, (255, 255, 255), (225, 225, 235), shadow_a=195)
+                y_cur += int(fsl * 1.12)
 
         final_img = img.convert("RGB")
         final_img.save(cover_jpg, "JPEG", quality=random.randint(92, 96), optimize=True)
