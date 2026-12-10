@@ -2,6 +2,7 @@
   "account_url": "https://www.tiktok.com/@helloword.visuals",
   "channel_id": "MS4wLjABAAAACLle2hko75dXsCGmRLFp0i-pA-FOH-Ds8uJ7Nr7ETr6Mt22MsXZYMKxKmRjH3R7K",
   "processed_ids": [
+    "7716970426202623265",
     "7710063249282174240",
     "7696516924808842509",
     "7709895267230797089",
@@ -147,9 +148,21 @@
     "la nieve de mango parte 2": 2,
     "mex el final te sorprenderá": 1,
     "las gemelas del destino": 2,
-    "varil nadie esperaba esto": 1
+    "varil nadie esperaba esto": 1,
+    "el secreto de los tacos   parte 1": 1
   },
   "history": [
+    {
+      "id": "7716970426202623265",
+      "date": "2026-12-10 11:42:39",
+      "title": "EL SECRETO DE LOS TACOS 🌽🌮 | PARTE 1 #viral #reels #Frutinovela",
+      "hook": "EL SECRETO DE LOS|TACOS|PARTE 1",
+      "caption_ig": "El secreto de los tacos parte 1.\n\nEsta historia se salió de control en segundos 😳 ¿Qué opinas del final?\n\n#reels #viral #secreto #tendencia #aventuras",
+      "accounts": [
+        "cuenta_1"
+      ],
+      "ig_link": "• @novel_asanimadas: https://www.instagram.com/reel/Dgxm0zyikmr/"
+    },
     {
       "id": "7710063249282174240",
       "date": "2026-12-09 19:27:22",
@@ -1089,7 +1102,7 @@
     "frutnovelas777": 1794698751.277388,
     "novel_asanimadas": 1794669599.2287304,
     "novelas_frutosass": 1794703815.651194,
-    "cuenta_1": 1796862442.4512334
+    "cuenta_1": 1796920958.525439
   },
   "account_first_seen": {
     "frutnovelas776": 1794571550.604157,
@@ -1402,7 +1415,7 @@
   ],
   "pausa_cuentas": {},
   "account_style_rot": {
-    "cuenta_1": 25
+    "cuenta_1": 26
   },
   "latest_delivery": {
     "status": "ready",
@@ -1415,6 +1428,6 @@
     "ts": 1796749477,
     "date": "2026-12-08 12:04:37"
   },
-  "last_global_upload_ts": 1796862442.4512334,
+  "last_global_upload_ts": 1796920958.525439,
   "last_global_upload_cid": "cuenta_1"
 }
