@@ -2,6 +2,7 @@
   "account_url": "https://www.tiktok.com/@helloword.visuals",
   "channel_id": "MS4wLjABAAAACLle2hko75dXsCGmRLFp0i-pA-FOH-Ds8uJ7Nr7ETr6Mt22MsXZYMKxKmRjH3R7K",
   "processed_ids": [
+    "7717809887006264598",
     "7716663700832161063",
     "7717989696357485827",
     "7702682479857143042",
@@ -163,9 +164,21 @@
     "podrá ganar el concurso mandarina con su cuerpo": 1,
     "el último hombre del planeta": 1,
     "mondongo viejo busca novia": 1,
-    "(noticia de ultimo minuto)": 1
+    "(noticia de ultimo minuto)": 1,
+    "las trillizas parte 1": 1
   },
   "history": [
+    {
+      "id": "7717809887006264598",
+      "date": "2026-12-13 10:19:24",
+      "title": "las trillizas parte 1#frutinovelas #novelasdefrutas #novelfruits #fruitanimation #animation #foodstory #frutinovelas🍓🍊🍌🍍🍐🍏",
+      "hook": "LAS TRILLIZAS|PARTE 1",
+      "caption_ig": "Las trillizas parte 1.\n\nNadie esperaba lo que pasó después 🔥 ¿Crees que actuó bien o se pasó?\n\n#novelfruits #viral #aventuras #tendencia",
+      "accounts": [
+        "cuenta_1"
+      ],
+      "ig_link": "• @novel_asanimadas: https://www.instagram.com/reel/Dg5Lrz5iY-m/"
+    },
     {
       "id": "7716663700832161063",
       "date": "2026-12-12 21:49:57",
@@ -1193,7 +1206,7 @@
     "frutnovelas777": 1794698751.277388,
     "novel_asanimadas": 1794669599.2287304,
     "novelas_frutosass": 1794703815.651194,
-    "cuenta_1": 1797130197.480775
+    "cuenta_1": 1797175161.895434
   },
   "account_first_seen": {
     "frutnovelas776": 1794571550.604157,
@@ -1506,7 +1519,7 @@
   ],
   "pausa_cuentas": {},
   "account_style_rot": {
-    "cuenta_1": 33
+    "cuenta_1": 34
   },
   "latest_delivery": {
     "status": "ready",
@@ -1519,6 +1532,6 @@
     "ts": 1796749477,
     "date": "2026-12-08 12:04:37"
   },
-  "last_global_upload_ts": 1797130197.480775,
+  "last_global_upload_ts": 1797175161.895434,
   "last_global_upload_cid": "cuenta_1"
 }
