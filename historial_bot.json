@@ -2,6 +2,7 @@
   "account_url": "https://www.tiktok.com/@helloword.visuals",
   "channel_id": "MS4wLjABAAAACLle2hko75dXsCGmRLFp0i-pA-FOH-Ds8uJ7Nr7ETr6Mt22MsXZYMKxKmRjH3R7K",
   "processed_ids": [
+    "7716663700832161063",
     "7717989696357485827",
     "7702682479857143042",
     "7717409726069247265",
@@ -161,9 +162,21 @@
     "rapidos y frutoso dom paporetto se enfrenta a luke": 1,
     "podrá ganar el concurso mandarina con su cuerpo": 1,
     "el último hombre del planeta": 1,
-    "mondongo viejo busca novia": 1
+    "mondongo viejo busca novia": 1,
+    "(noticia de ultimo minuto)": 1
   },
   "history": [
+    {
+      "id": "7716663700832161063",
+      "date": "2026-12-12 21:49:57",
+      "title": "PARTE 1 (NOTICIA DE ULTIMO MINUTO) #frutinovelas #eeuu #fruitsanimation #houstontexas #sad",
+      "hook": "(NOTICIA|DE ULTIMO MINUTO)",
+      "caption_ig": "Una noticia de última hora acaba de salir a la luz y la verdad detrás de lo ocurrido dejó a todos sin palabras 😱 ¿Crees que se pudo haber evitado o ya era demasiado tarde? Déjame tu opinión aquí abajo 👇\n\n#viral #tendencia #eeuu #reels #houstontexas",
+      "accounts": [
+        "cuenta_1"
+      ],
+      "ig_link": "• @novel_asanimadas: https://www.instagram.com/reel/Dg317KFig5k/"
+    },
     {
       "id": "7717989696357485827",
       "date": "2026-12-12 13:58:28",
@@ -1180,7 +1193,7 @@
     "frutnovelas777": 1794698751.277388,
     "novel_asanimadas": 1794669599.2287304,
     "novelas_frutosass": 1794703815.651194,
-    "cuenta_1": 1797101907.7145996
+    "cuenta_1": 1797130197.480775
   },
   "account_first_seen": {
     "frutnovelas776": 1794571550.604157,
@@ -1493,7 +1506,7 @@
   ],
   "pausa_cuentas": {},
   "account_style_rot": {
-    "cuenta_1": 32
+    "cuenta_1": 33
   },
   "latest_delivery": {
     "status": "ready",
@@ -1506,6 +1519,6 @@
     "ts": 1796749477,
     "date": "2026-12-08 12:04:37"
   },
-  "last_global_upload_ts": 1797101907.7145996,
+  "last_global_upload_ts": 1797130197.480775,
   "last_global_upload_cid": "cuenta_1"
 }
