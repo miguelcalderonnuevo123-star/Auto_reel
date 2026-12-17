@@ -2,6 +2,7 @@
   "account_url": "https://www.tiktok.com/@helloword.visuals",
   "channel_id": "MS4wLjABAAAACLle2hko75dXsCGmRLFp0i-pA-FOH-Ds8uJ7Nr7ETr6Mt22MsXZYMKxKmRjH3R7K",
   "processed_ids": [
+    "7717776302496894241",
     "7706281599226105102",
     "7700163363778678038",
     "7707008810652634390",
@@ -180,9 +181,21 @@
     "será que los lujos podrán llenarán el vacío": 1,
     "karma familiar parte 1": 1,
     "las frutillas de la mafia": 1,
-    "el albañil": 1
+    "el albañil": 1,
+    "la hija vuelve a casa": 1
   },
   "history": [
+    {
+      "id": "7717776302496894241",
+      "date": "2026-12-17 14:26:07",
+      "title": "La hija vuelve a casa #frutinovelas #ia #historias #dramafamiliar #novelasdefrutas",
+      "hook": "LA HIJA|VUELVE A CASA",
+      "caption_ig": "La hija vuelve a casa.\n\nMira hasta el final porque el giro nadie lo vio venir 👀 ¿Tú qué habrías hecho?\n\n#aventuras #parati #viral #ia",
+      "accounts": [
+        "cuenta_1"
+      ],
+      "ig_link": "• @novel_asanimadas: https://www.instagram.com/reel/DhD7G_Iiono/"
+    },
     {
       "id": "7706281599226105102",
       "date": "2026-12-16 22:25:17",
@@ -1309,7 +1322,7 @@
     "frutnovelas777": 1794698751.277388,
     "novel_asanimadas": 1794669599.2287304,
     "novelas_frutosass": 1794703815.651194,
-    "cuenta_1": 1797477916.8671231
+    "cuenta_1": 1797535566.756358
   },
   "account_first_seen": {
     "frutnovelas776": 1794571550.604157,
@@ -1622,7 +1635,7 @@
   ],
   "pausa_cuentas": {},
   "account_style_rot": {
-    "cuenta_1": 42
+    "cuenta_1": 43
   },
   "latest_delivery": {
     "status": "ready",
@@ -1635,6 +1648,6 @@
     "ts": 1796749477,
     "date": "2026-12-08 12:04:37"
   },
-  "last_global_upload_ts": 1797477916.8671231,
+  "last_global_upload_ts": 1797535566.756358,
   "last_global_upload_cid": "cuenta_1"
 }
