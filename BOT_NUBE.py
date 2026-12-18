@@ -2309,7 +2309,7 @@ def subir_reel_instagram(video_path, caption, cover_path=None, historial=None, c
 
             # [Mejora 1, 2 y 4] Auto-Comentario Viral Dinámico + Fijar arriba (Pin Comment) con tiempos de escritura humanos
             comentario_cfg = (cfg_cuenta.get("auto_comment") or "").strip()
-            if comentario_cfg.lower() not in ("no", "off", "none", "0") and pk and pk != "OK":
+            if comentario_cfg and comentario_cfg.lower() not in ("no", "off", "none", "0", "false") and pk and pk != "OK":
                 try:
                     time.sleep(_rnd_ig.uniform(6.5, 11.0))
                     comentario_auto = generar_comentario_viral(
